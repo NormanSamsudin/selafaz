@@ -26,14 +26,14 @@ npm test                         # needs Chrome, but no B2 keys
 
 Cloudflare builds the site from this repository. In the dashboard, open **Workers & Pages**, select **Create application**, then **GitHub**, and pick this repository. Name the Worker `selafaz` and keep the deploy command as `npx wrangler deploy`. Every push to `main` then updates the site.
 
-The `selafaz` D1 database must exist first, with its id in `wrangler.jsonc` and the file in `migrations/` applied:
+The `selafaz` D1 database already exists, and its id is in `wrangler.jsonc`. To set the site up in another Cloudflare account, make a new database, put its id there, and create the table:
 
 ```sh
 npx wrangler d1 create selafaz
 npx wrangler d1 migrations apply selafaz --remote
 ```
 
-Then add three secrets to the Worker, under **Settings**, **Variables and Secrets**. Never put them in a file that is committed.
+Then add three secrets to the Worker, under **Settings**, **Variables and Secrets**. Choose the type **Secret** for all three, because plain text values are removed by the next build. Never put them in a file that is committed.
 
 | Secret | What it is |
 | --- | --- |

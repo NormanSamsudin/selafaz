@@ -12,6 +12,6 @@
     "run_worker_first": ["/api/*"]
   },
   "d1_databases": [
-    { "binding": "DB", "database_name": "selafaz", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "selafaz", "database_id": "9d41b4d5-06d2-4698-81b2-09a1cc45c3ea", "migrations_dir": "migrations" }
   ]
 }

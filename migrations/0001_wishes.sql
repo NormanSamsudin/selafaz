@@ -1,4 +1,4 @@
-CREATE TABLE wishes (
+CREATE TABLE IF NOT EXISTS wishes (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   message TEXT NOT NULL,
@@ -13,4 +13,4 @@ CREATE TABLE wishes (
   hidden INTEGER NOT NULL DEFAULT 0
 );
 
-CREATE INDEX wishes_wall ON wishes (posted_at DESC, id DESC) WHERE posted_at IS NOT NULL AND hidden = 0;
+CREATE INDEX IF NOT EXISTS wishes_wall ON wishes (posted_at DESC, id DESC) WHERE posted_at IS NOT NULL AND hidden = 0;

@@ -8,21 +8,21 @@
   --font-display: Kalnia, Georgia, serif;
   --font-body: "Hanken Grotesk", system-ui, sans-serif;
 
-  --ink: #0f3b2e;
-  --ink-soft: #5b6f67;
+  --ink: #33183a;
+  --ink-soft: #675470;
   --paper: #ffffff;
-  --ground: #f9bfd3;
-  --ground-soft: #fde7ef;
-  --ground-offline: #b89beb;
-  --stage: #0f3b2e;
+  --ground: #ded9e8;
+  --ground-soft: #f1eef6;
+  --ground-offline: #a79cc0;
+  --stage: #33183a;
   --on-stage: #ffffff;
-  --action: #0f3b2e;
+  --action: #33183a;
   --on-action: #ffffff;
-  --off: #dce3e0;
-  --on-off: #3f564d;
-  --record: #ee4b3a;
-  --alert: #a3241b;
-  --focus: #7e5cc2;
+  --off: #e3dfe8;
+  --on-off: #5a4a61;
+  --record: #d4475c;
+  --alert: #9b1c3c;
+  --focus: #5f5686;
 
   --radius-card: 22px;
   --radius-media: 14px;
