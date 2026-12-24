@@ -127,7 +127,7 @@ test("a storage problem is named on the screen, and the wish sends once it is fi
   await page.getByLabel("Your name").fill("Siti");
   site.b2.uploadsFail = true;
   await page.locator("[type=submit]").click();
-  await page.getByText("Error: video_storage upload 503").waitFor();
+  await page.getByText("Error: storage upload 503").waitFor();
   site.b2.uploadsFail = false;
   await page.getByRole("button", { name: "Send now" }).click();
   await page.getByRole("heading", { name: "Thank you, Siti" }).waitFor();
@@ -146,6 +146,43 @@ test("a guest with the camera off can choose a video", async () => {
   assert.deepEqual(page.problems, []);
 });
 
+test("a guest sends a photo instead of a video", async () => {
+  const page = await openPhone();
+  const picture = await page.evaluate(() => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 3000, height: 2000 });
+    const context = canvas.getContext("2d");
+    context.fillStyle = "teal";
+    context.fillRect(0, 0, 3000, 2000);
+    context.fillStyle = "gold";
+    context.fillRect(1000, 500, 1000, 1000);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await page.getByRole("link", { name: "Add your wish" }).click();
+  await page.locator(".shutter:enabled").waitFor();
+  const input = page.getByLabel("Send a photo instead");
+  await input.setInputFiles({ name: "a.png", mimeType: "image/png", buffer: Buffer.from("no") });
+  await page.getByText("That photo can’t be opened here").waitFor();
+  await shot(page, "p1-record");
+  await input.setInputFiles({ name: "a.png", mimeType: "image/png", buffer: Buffer.from(picture, "base64") });
+  await page.getByRole("heading", { name: "Check your photo" }).waitFor();
+  await shot(page, "p2-review");
+  await page.getByRole("link", { name: "Use this photo" }).click();
+  await page.getByText("Your photo is ready").waitFor();
+  await page.getByLabel("Dear").fill("A picture from table four");
+  await page.getByLabel("Your name").fill("Hana");
+  await page.locator("[type=submit]").click();
+  await page.getByRole("heading", { name: "Thank you, Hana" }).waitFor();
+  await page.getByRole("link", { name: "See all wishes" }).click();
+  await page.waitForTimeout(1500);
+  await shot(page, "p3-wall");
+  await page.getByRole("link", { name: "Open the wish from Hana" }).click();
+  await page.waitForFunction(() => document.querySelector(".sheet .photo")?.naturalWidth === 1600);
+  await page.waitForTimeout(600);
+  await shot(page, "p4-open");
+  assert.equal(await page.locator(".sheet .pill").count(), 0);
+  assert.deepEqual(page.problems, []);
+});
+
 test("the wall loads in groups, shuffles everyone, and fits small phones", async () => {
   const { wishes } = await (await fetch(`${site.url}/api/wishes`)).json();
   const poster = Buffer.from(await (await fetch(`${site.url}/api/wishes/${wishes[0].id}/poster`)).arrayBuffer());
@@ -160,8 +197,8 @@ test("the wall loads in groups, shuffles everyone, and fits small phones", async
       poster: `data:image/jpeg;base64,${poster.toString("base64")}`,
     };
     await fetch(`${site.url}/api/wishes/${id}`, { method: "PUT", body: JSON.stringify(body) });
-    const headers = { "Content-Type": "video/mp4", "X-Video-Sha1": createHash("sha1").update("x").digest("hex") };
-    await fetch(`${site.url}/api/wishes/${id}/video`, { method: "PUT", body: "x", headers });
+    const headers = { "Content-Type": "video/mp4", "X-Media-Sha1": createHash("sha1").update("x").digest("hex") };
+    await fetch(`${site.url}/api/wishes/${id}/media`, { method: "PUT", body: "x", headers });
   }
   for (const [width, height] of [[390, 844], [320, 568]]) {
     const page = await openPhone({ width, height });

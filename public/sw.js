@@ -1,6 +1,6 @@
 // Opens the site without a signal: pages, pictures and the last wall seen come from the cache.
-// The network always wins when there is one. Videos are never cached here.
-const CACHE = "selafaz-4";
+// The network always wins when there is one. Videos and full photos are never cached here.
+const CACHE = "selafaz-5";
 
 // Saved on the first visit, so a guest who loses signal can still reopen the page to an unsent wish.
 const SHELL = [
@@ -30,7 +30,7 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== location.origin || url.pathname.endsWith("/video")) return;
+  if (request.method !== "GET" || url.origin !== location.origin || url.pathname.endsWith("/media")) return;
   event.respondWith(fromNetwork(request));
 });
 

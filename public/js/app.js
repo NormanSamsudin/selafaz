@@ -1,7 +1,7 @@
-import { ApiError, getWish, listWishes, posterUrl, sendWish, videoUrl } from "./api.js";
-import { canRecord, closeCamera, openCamera, readVideoFile, record } from "./camera.js";
+import { ApiError, getWish, listWishes, mediaUrl, posterUrl, sendWish } from "./api.js";
+import { canRecord, closeCamera, openCamera, readPhotoFile, readVideoFile, record } from "./camera.js";
 import { coupleNames, firstLines, ideas, MAX_LETTERS, MAX_NAME, MAX_SECONDS } from "./config.js";
-import { clearDraft, draft, loadDraft, saveVideo, saveWords, setQueued } from "./draft.js";
+import { clearDraft, draft, loadDraft, saveMedia, saveWords, setQueued } from "./draft.js";
 import { html, icons, raw } from "./html.js";
 import { deal, dropPetals, gather, lift, makeRoom, putBack } from "./scatter.js";
 import { art, emblemHeading, emblemOf, emblems, logo } from "/theme/theme.js";
@@ -31,18 +31,18 @@ const replace = (path) => {
 
 function route() {
   const [, screen = "", id] = location.hash.slice(1).split("/");
-  const hasVideo = Boolean(draft.video);
+  const hasMedia = Boolean(draft.media);
   switch (screen) {
     case "wish":
       return showWish(id);
     case "record":
       return showRecord();
     case "review":
-      return hasVideo ? showReview() : replace("/record");
+      return hasMedia ? showReview() : replace("/record");
     case "write":
-      return hasVideo ? showWrite() : replace("/record");
+      return hasMedia ? showWrite() : replace("/record");
     case "saved":
-      return hasVideo && draft.queued ? showSaved() : replace("/");
+      return hasMedia && draft.queued ? showSaved() : replace("/");
     case "thanks":
       return sentWish ? showThanks() : replace("/");
     default:
@@ -102,7 +102,7 @@ async function refreshWall() {
 const card = (wish) => html`
   <li data-id="${wish.id}" class="${wall.shown > BATCH ? "late" : ""}"><a class="card" href="#/wish/${wish.id}" aria-label="Open the wish from ${wish.name}">
     <span class="thumb"><img src="${posterUrl(wish.id)}" alt="" loading="lazy">
-      <span class="length">${icons.play}${clock(wish.duration)}</span></span>
+      ${!wish.isPhoto && html`<span class="length">${icons.play}${clock(wish.duration)}</span>`}</span>
     <img class="emblem" src="${emblemOf(wish.emblem).src}" alt="">
     <span class="name">${wish.name}</span><span class="excerpt">${wish.message}</span>
   </a></li>`;
@@ -116,7 +116,7 @@ function drawWall() {
       "empty",
       html`${raw(art.empty())}
         <section class="foot"><h1>Be the first to wish ${names}</h1>
-          <p>Record a short video, then write a few words to go with it. Your wish will show here for every guest.</p>
+          <p>Record a short video or choose a photo, then write a few words to go with it. Your wish will show here for every guest.</p>
           ${addButton}${brand}</section>`,
     );
     return;
@@ -256,8 +256,12 @@ function openWish(wish) {
       <div class="scrim"></div>
       <article class="sheet" tabindex="-1" autofocus>
         <div class="player">
-          <video src="${videoUrl(id)}" poster="${posterUrl(id)}" preload="none" playsinline aria-label="Video from ${wish.name}"></video>
-          <button class="pill" type="button" aria-label="Play the video from ${wish.name}, ${time}">${icons.play}Play ${time}</button>
+          ${
+            wish.isPhoto
+              ? html`<img class="photo" src="${mediaUrl(id)}" style="background-image: url(${posterUrl(id)})" alt="Photo from ${wish.name}">`
+              : html`<video src="${mediaUrl(id)}" poster="${posterUrl(id)}" preload="none" playsinline aria-label="Video from ${wish.name}"></video>
+                <button class="pill" type="button" aria-label="Play the video from ${wish.name}, ${time}">${icons.play}Play ${time}</button>`
+          }
           <button class="round close" type="button" aria-label="Close">${icons.close}</button>
           <img class="emblem" src="${emblemOf(wish.emblem).src}" alt=""></div>
         <h2>${wish.name}</h2><p class="message">${wish.message}</p><p class="error" role="alert"></p>
@@ -265,10 +269,10 @@ function openWish(wish) {
   );
   const dialog = $("dialog");
   const sheet = $(".sheet");
-  const video = $(".sheet video");
-  wirePlayer(video, $(".sheet .pill"));
-  video.addEventListener("error", () => {
-    $(".sheet .error").textContent = "This video can’t play right now. Check your signal and open the wish again.";
+  const media = $(".sheet video, .sheet .photo");
+  if (!wish.isPhoto) wirePlayer(media, $(".sheet .pill"));
+  media.addEventListener("error", () => {
+    $(".sheet .error").textContent = `This ${wish.isPhoto ? "photo can’t load" : "video can’t play"} right now. Check your signal and open the wish again.`;
   });
   // Closing goes through the address, so the phone's Back button does the same thing.
   const close = () => (cameFromWall ? history.back() : replace("/"));
@@ -286,7 +290,7 @@ function openWish(wish) {
   const leaveWall = leave;
   leave = () => {
     leaveWall();
-    video.pause();
+    media.pause?.();
     opened = null;
   };
 }
@@ -294,7 +298,7 @@ function openWish(wish) {
 async function closeWish() {
   const { id, sheet, dialog } = opened;
   opened = null;
-  sheet.querySelector("video").pause();
+  sheet.querySelector("video")?.pause();
   makeRoom($(".cards"), null);
   await putBack(sheet, dialog.querySelector(".scrim"), cardOf(id));
   dialog.close();
@@ -314,14 +318,18 @@ async function showRecord() {
         <a class="round" href="#/" aria-label="Back">${icons.back}</a>
         <p class="timer" role="timer" hidden><span></span><time></time></p></div>
       <section class="panel"><div class="talk"><h1>Record your wish</h1>
-          <p>You have up to 1 minute. Every guest will be able to watch it, and you’ll write a few words next.</p></div>
-        <div class="controls"><span></span>
+          <p>You have up to 1 minute, or you can send a photo instead. Every guest will see it, and you’ll write a few words next.</p></div>
+        <p class="error" role="alert"></p>
+        <div class="controls">
+          <label class="choice"><input class="hidden" type="file" accept="image/*" aria-label="Send a photo instead"><span class="round light">${icons.photo}</span>Photo</label>
           <button class="shutter" type="button" aria-label="Start recording" disabled><span></span></button>
-          <button class="round light flip" type="button" aria-label="Switch camera">${icons.flip}</button></div></section>`,
+          <button class="choice flip" type="button" aria-label="Switch camera"><span class="round light">${icons.flip}</span>Flip</button></div></section>`,
   );
   const preview = $("video");
   const shutter = $(".shutter");
   const flip = $(".flip");
+  const choice = $("label.choice");
+  wireFile($("input"), (problem) => ($(".panel .error").textContent = problem));
   let stream;
   let recording;
   let left = false;
@@ -368,7 +376,8 @@ async function showRecord() {
     timer.hidden = false;
     app.classList.add("live");
     shutter.setAttribute("aria-label", "Stop recording");
-    $(".stage .round").hidden = flip.hidden = true;
+    $(".stage .round").hidden = flip.hidden = choice.hidden = true;
+    $(".panel .error").textContent = "";
     $(".talk").innerHTML = html`<p class="idea" aria-live="polite">${ideas[idea]}</p><button class="link" type="button">Show another idea</button>`;
     $(".link").addEventListener("click", () => {
       idea = (idea + 1) % ideas.length;
@@ -377,18 +386,20 @@ async function showRecord() {
     try {
       const video = await recording.done;
       if (left) return;
-      keepVideo(video);
+      keepMedia({ ...video, duration: Math.max(1, Math.round(video.duration)) });
     } catch {
-      if (!left) showBlocked("The recording didn’t work. Try again, or use a video you’ve already taken.");
+      if (!left) showBlocked("The recording didn’t work. Try again, or use a photo or video you’ve already taken.");
     }
   });
 
   start();
 }
 
-function keepVideo(video) {
-  // A new video is a new wish, so it gets its own id.
-  saveVideo({ id: crypto.randomUUID(), ...video, duration: Math.round(video.duration) });
+const isPhoto = (media) => media.blob.type.startsWith("image/");
+
+function keepMedia(media) {
+  // A new video or photo is a new wish, so it gets its own id.
+  saveMedia({ id: crypto.randomUUID(), ...media });
   setQueued(false);
   go("/review");
 }
@@ -397,7 +408,26 @@ const fileProblems = {
   too_long: "That video is longer than 1 minute. Choose a shorter one.",
   too_big: "That video is too big to send. Choose a shorter one.",
   unreadable: "That video can’t be opened here. Try a different one.",
+  photo_unreadable: "That photo can’t be opened here. Try a different one.",
 };
+
+/** Takes the photo or video that the guest picks from their phone. */
+function wireFile(input, onProblem) {
+  input.addEventListener("change", async () => {
+    const [file] = input.files;
+    if (!file) return;
+    onProblem("");
+    input.disabled = true;
+    try {
+      const media = await (file.type.startsWith("image/") ? readPhotoFile(file) : readVideoFile(file));
+      if (input.isConnected) keepMedia({ ...media, duration: Math.round(media.duration) });
+    } catch (error) {
+      if (input.isConnected) onProblem(fileProblems[error.message] ?? fileProblems.unreadable);
+    }
+    input.disabled = false;
+    input.value = "";
+  });
+}
 
 function showBlocked(problem = "") {
   show(
@@ -409,61 +439,52 @@ function showBlocked(problem = "") {
             ? html`<h1>Let’s try that again</h1><p>${problem}</p>`
             : html`<h1>Your camera is turned off</h1>
               <p>To record, open this site’s settings in your browser, allow the camera and microphone, then try again.</p>
-              <p>You can also use a video you’ve already taken.</p>`
+              <p>You can also use a photo or video you’ve already taken.</p>`
         }
         <p class="error" role="alert"></p>
         <button class="button retry" type="button">Try the camera again</button>
-        <label class="button outline"><input class="hidden" type="file" accept="video/*"><span>Choose a video</span></label></section>`,
+        <label class="button outline"><input class="hidden" type="file" accept="image/*,video/*">Choose a photo or video</label></section>`,
   );
   $(".retry").addEventListener("click", showRecord);
-  $("input").addEventListener("change", async ({ target }) => {
-    const [file] = target.files;
-    if (!file) return;
-    const label = $("label span");
-    label.textContent = "Opening your video…";
-    $(".error").textContent = "";
-    try {
-      keepVideo(await readVideoFile(file));
-    } catch (error) {
-      if (!label.isConnected) return;
-      label.textContent = "Choose a video";
-      target.value = "";
-      $(".error").textContent = fileProblems[error.message] ?? fileProblems.unreadable;
-    }
-  });
+  wireFile($("input"), (problem) => ($(".error").textContent = problem));
 }
 
-// ---------- Checking the video ----------
+// ---------- Checking the video or photo ----------
 
 function showReview() {
-  const { blob, duration, poster } = draft.video;
+  const { blob, duration, poster } = draft.media;
   const source = URL.createObjectURL(blob);
+  const photo = isPhoto(draft.media);
   show(
     "review",
-    html`${header("Check your video", "/")}
-      <div class="player"><video src="${source}" poster="${poster}" playsinline aria-label="Your video"></video>
-        <button class="pill" type="button" aria-label="Play your video">${icons.play}Play${duration ? ` ${clock(duration)}` : ""}</button></div>
-      <div class="pair"><a class="button outline" href="#/record">Record again</a><a class="button" href="#/write">Use this video</a></div>`,
+    html`${header(photo ? "Check your photo" : "Check your video", "/")}
+      <div class="player">${
+        photo
+          ? html`<img class="photo" src="${source}" alt="Your photo">`
+          : html`<video src="${source}" poster="${poster}" playsinline aria-label="Your video"></video>
+            <button class="pill" type="button" aria-label="Play your video">${icons.play}Play${duration ? ` ${clock(duration)}` : ""}</button>`
+      }</div>
+      <div class="pair"><a class="button outline" href="#/record">${photo ? "Choose again" : "Record again"}</a><a class="button" href="#/write">${photo ? "Use this photo" : "Use this video"}</a></div>`,
   );
-  wirePlayer($("video"), $(".pill"));
+  if (!photo) wirePlayer($("video"), $(".pill"));
   leave = () => URL.revokeObjectURL(source);
 }
 
 // ---------- Writing and sending ----------
 
 const sendProblems = {
-  storage_full: "There’s no room left for more videos. Please tell the couple.",
-  video_too_big: "This video is too big to send. Record a shorter one.",
-  video_type: "This kind of video can’t be sent. Record a new one.",
+  storage_full: "There’s no room left for more wishes. Please tell the couple.",
+  too_big: "Your video or photo is too big to send. Choose a smaller one.",
+  media_type: "This kind of file can’t be sent. Record or choose another one.",
 };
 
 function showWrite(problem = "") {
-  const { duration, poster } = draft.video;
+  const { duration, poster } = draft.media;
   const { words } = draft;
   show(
     "write",
     html`${header("Now add your words", "/review")}
-      <div class="ready"><img src="${poster}" alt=""><p><b>Your video is ready</b>${duration ? html`<br>${duration} ${duration === 1 ? "second" : "seconds"}` : ""}</p><a href="#/review">Change</a></div>
+      <div class="ready"><img src="${poster}" alt=""><p><b>Your ${isPhoto(draft.media) ? "photo" : "video"} is ready</b>${duration ? html`<br>${duration} ${duration === 1 ? "second" : "seconds"}` : ""}</p><a href="#/review">Change</a></div>
       <form novalidate>
         <div class="letter"><label for="message">Dear ${names},</label>
           <textarea id="message" maxlength="${MAX_LETTERS}" placeholder="Write your wish here">${words.message}</textarea>
@@ -523,16 +544,16 @@ let lastProblem = ""; // Shown small on the saved screen, so a photo of it is en
 
 /** Sends the queued wish, then moves the guest to the screen that fits the result. */
 async function send(onProgress) {
-  if (sending || !draft.queued || !draft.video) return;
+  if (sending || !draft.queued || !draft.media) return;
   sending = true;
-  const { video } = draft;
+  const { media } = draft;
   const words = { ...draft.words };
   const onSendScreen = () => ["#/write", "#/saved"].includes(location.hash);
   try {
     await sendWish(draft, onProgress);
-    sentWish = { ...words, id: video.id };
+    sentWish = { ...words, id: media.id };
     // The guest may have started another wish while this one was going.
-    if (draft.video?.id === video.id) await clearDraft();
+    if (draft.media?.id === media.id) await clearDraft();
     if (onSendScreen()) replace("/thanks");
   } catch (error) {
     const problem = error instanceof ApiError && sendProblems[error.code];

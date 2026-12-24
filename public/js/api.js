@@ -22,7 +22,7 @@ async function getJson(path) {
 export const listWishes = (before) => getJson(`/api/wishes${before ? `?before=${encodeURIComponent(before)}` : ""}`);
 export const getWish = (id) => getJson(`/api/wishes/${id}`);
 export const posterUrl = (id) => `/api/wishes/${id}/poster`;
-export const videoUrl = (id) => `/api/wishes/${id}/video`;
+export const mediaUrl = (id) => `/api/wishes/${id}/media`;
 
 // XMLHttpRequest, because fetch can't report how much of an upload has gone.
 function put(path, headers, body, onProgress) {
@@ -45,9 +45,9 @@ async function sha1(blob) {
 }
 
 /** Safe to repeat with the same draft: the server keeps one wish per id. */
-export async function sendWish({ video, words }, onProgress) {
-  const { id, blob, duration, poster } = video;
+export async function sendWish({ media, words }, onProgress) {
+  const { id, blob, duration, poster } = media;
   await put(`/api/wishes/${id}`, { "Content-Type": "application/json" }, JSON.stringify({ ...words, duration, poster }));
-  const headers = { "Content-Type": blob.type.split(";")[0], "X-Video-Sha1": await sha1(blob) };
-  await put(`/api/wishes/${id}/video`, headers, blob, onProgress);
+  const headers = { "Content-Type": blob.type.split(";")[0], "X-Media-Sha1": await sha1(blob) };
+  await put(mediaUrl(id), headers, blob, onProgress);
 }

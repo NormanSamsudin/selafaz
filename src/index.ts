@@ -7,11 +7,13 @@ const MAX_MESSAGE = 500;
 const MAX_NAME = 60;
 const MAX_SECONDS = 60;
 const MAX_POSTER_BYTES = 300_000;
+const MAX_PHOTO_BYTES = 5_000_000; // Phones shrink photos before sending, so this is generous.
 const MAX_VIDEO_BYTES = 95_000_000; // Cloudflare's free plan refuses uploads over 100 MB.
 const MAX_TOTAL_BYTES = 9_500_000_000; // B2 is free up to 10 GB.
 const PAGE_SIZE = 24;
 
-const VIDEO_TYPES: Record<string, string> = {
+const MEDIA_TYPES: Record<string, string> = {
+  "image/jpeg": "jpg",
   "video/mp4": "mp4",
   "video/webm": "webm",
   "video/quicktime": "mov",
@@ -26,11 +28,12 @@ interface WishRow {
   message: string;
   emblem: string;
   duration: number;
+  video_type: string;
   posted_at: number;
 }
 
 const LISTED = "posted_at IS NOT NULL AND hidden = 0";
-const COLUMNS = "id, name, message, emblem, duration, posted_at";
+const COLUMNS = "id, name, message, emblem, duration, video_type, posted_at";
 
 /** `code` is what the page uses to pick the wording that a guest sees. */
 function fail(status: number, code: string, detail?: string): Response {
@@ -41,12 +44,16 @@ function ok(body: unknown): Response {
   return Response.json(body, { headers: { "Cache-Control": "no-store" } });
 }
 
+// A wish has one video or one photo. The video_ columns hold whichever it is, and a photo has no duration.
+const isPhoto = (type: string) => type.startsWith("image/");
+
 function toWish(row: WishRow) {
   return {
     id: row.id,
     name: row.name,
     message: row.message,
     emblem: row.emblem,
+    isPhoto: isPhoto(row.video_type),
     duration: row.duration,
     postedAt: row.posted_at,
   };
@@ -118,13 +125,13 @@ async function saveWords(env: Env, id: string, request: Request): Promise<Respon
      ON CONFLICT (id) DO UPDATE SET name = ?2, message = ?3, emblem = ?4, duration = ?5, poster = ?6
      WHERE posted_at IS NULL`,
   )
-    .bind(id, name, message, emblem, Math.min(MAX_SECONDS, Math.max(1, Math.round(duration))), poster)
+    .bind(id, name, message, emblem, Math.min(MAX_SECONDS, Math.round(duration)), poster)
     .run();
   return ok({ id });
 }
 
-/** Step 2 of sending: the video. The wish joins the wall only when this succeeds. */
-async function saveVideo(env: Env, id: string, request: Request): Promise<Response> {
+/** Step 2 of sending: the video or photo. The wish joins the wall only when this succeeds. */
+async function saveMedia(env: Env, id: string, request: Request): Promise<Response> {
   const wish = await env.DB.prepare("SELECT posted_at FROM wishes WHERE id = ?")
     .bind(id)
     .first<{ posted_at: number | null }>();
@@ -132,13 +139,13 @@ async function saveVideo(env: Env, id: string, request: Request): Promise<Respon
   if (wish.posted_at) return ok({ id });
 
   const type = (request.headers.get("Content-Type") ?? "").split(";")[0]!.trim().toLowerCase();
-  const extension = VIDEO_TYPES[type];
-  if (!extension) return fail(415, "video_type");
+  const extension = MEDIA_TYPES[type];
+  if (!extension) return fail(415, "media_type");
   const size = Number(request.headers.get("Content-Length") ?? 0);
   if (!request.body || !(size > 0)) return fail(411, "invalid");
-  const sha1 = request.headers.get("X-Video-Sha1") ?? "";
+  const sha1 = request.headers.get("X-Media-Sha1") ?? "";
   if (!/^[0-9a-f]{40}$/.test(sha1)) return fail(400, "invalid");
-  if (size > MAX_VIDEO_BYTES) return fail(413, "video_too_big");
+  if (size > (isPhoto(type) ? MAX_PHOTO_BYTES : MAX_VIDEO_BYTES)) return fail(413, "too_big");
 
   const used = await env.DB.prepare("SELECT COALESCE(SUM(video_bytes), 0) AS bytes FROM wishes").first<{ bytes: number }>();
   if ((used?.bytes ?? 0) + size > MAX_TOTAL_BYTES) return fail(507, "storage_full");
@@ -163,7 +170,7 @@ async function getPoster(env: Env, id: string): Promise<Response> {
   });
 }
 
-async function getVideo(env: Env, id: string, request: Request): Promise<Response> {
+async function getMedia(env: Env, id: string, request: Request): Promise<Response> {
   const row = await env.DB.prepare(`SELECT video_file, video_type FROM wishes WHERE id = ? AND ${LISTED}`)
     .bind(id)
     .first<{ video_file: string; video_type: string }>();
@@ -200,10 +207,10 @@ async function route(request: Request, env: Env): Promise<Response> {
       return getWish(env, id);
     case "PUT ":
       return saveWords(env, id, request);
-    case "PUT video":
-      return saveVideo(env, id, request);
-    case "GET video":
-      return getVideo(env, id, request);
+    case "PUT media":
+      return saveMedia(env, id, request);
+    case "GET media":
+      return getMedia(env, id, request);
     case "GET poster":
       return getPoster(env, id);
     default:
@@ -218,7 +225,7 @@ export default {
     } catch (error) {
       console.error(error instanceof Error ? error.message : "Unknown error");
       return error instanceof B2Error
-        ? fail(502, "video_storage", `${error.step} ${error.status}`)
+        ? fail(502, "storage", `${error.step} ${error.status}`)
         : fail(500, "server");
     }
   },

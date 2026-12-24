@@ -97,16 +97,16 @@ async function withSession(env: B2Env, call: (s: Session) => Promise<Response>):
   return call(await getSession(env));
 }
 
-export interface Video {
+export interface Media {
   file: string;
   type: string;
   size: number;
-  /** Worked out on the guest's phone, so B2 can tell if the video was damaged on the way. */
+  /** Worked out on the guest's phone, so B2 can tell if the file was damaged on the way. */
   sha1: string;
   body: ReadableStream;
 }
 
-export async function upload(env: B2Env, { file, type, size, sha1, body }: Video): Promise<void> {
+export async function upload(env: B2Env, { file, type, size, sha1, body }: Media): Promise<void> {
   const target = await withSession(env, (s) =>
     fetch(`${s.apiUrl}/b2api/v4/b2_get_upload_url`, {
       method: "POST",
@@ -117,7 +117,7 @@ export async function upload(env: B2Env, { file, type, size, sha1, body }: Video
   if (!target.ok) throw await failure("upload address", target);
   const { uploadUrl, authorizationToken } = await target.json<{ uploadUrl: string; authorizationToken: string }>();
 
-  // The video streams straight through, so it never has to fit in the Worker's memory.
+  // The file streams straight through, so it never has to fit in the Worker's memory.
   const { readable, writable } = new FixedLengthStream(size);
   const piped = body.pipeTo(writable);
   piped.catch(() => {}); // A broken pipe also fails the fetch below, which reports it.

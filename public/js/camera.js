@@ -8,6 +8,8 @@ const FORMATS = [
   "video/webm",
 ];
 const POSTER_WIDTH = 480;
+const POSTER_HEIGHT = 960;
+const PHOTO_SIDE = 1600;
 
 export const canRecord = () => Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
 
@@ -20,15 +22,22 @@ export function openCamera(facing) {
 
 export const closeCamera = (stream) => stream?.getTracks().forEach((track) => track.stop());
 
-function takePoster(video) {
-  const { videoWidth, videoHeight } = video;
-  if (!videoWidth) return null;
-  const scale = Math.min(1, POSTER_WIDTH / videoWidth);
+function draw(source, width, height, scale) {
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(videoWidth * scale);
-  canvas.height = Math.round(videoHeight * scale);
-  canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.75);
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const context = canvas.getContext("2d");
+  context.fillStyle = "white"; // Behind see-through pictures, which JPEG would turn black.
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+const posterScale = (width, height) => Math.min(1, POSTER_WIDTH / width, POSTER_HEIGHT / height);
+
+function takePoster(video) {
+  const { videoWidth: width, videoHeight: height } = video;
+  return width ? draw(video, width, height, posterScale(width, height)).toDataURL("image/jpeg", 0.75) : null;
 }
 
 /** Records until stop() is called or the time is up. `preview` is the element showing the stream. */
@@ -65,6 +74,25 @@ export function record(stream, preview, onTick) {
 
   recorder.start(1000);
   return { stop, done };
+}
+
+/** Shrinks a photo from the guest's phone. Redrawing it also drops hidden details, such as where it was taken. */
+export async function readPhotoFile(file) {
+  const image = new Image();
+  image.src = URL.createObjectURL(file);
+  try {
+    await image.decode();
+    const { naturalWidth: width, naturalHeight: height } = image;
+    const photo = draw(image, width, height, Math.min(1, PHOTO_SIDE / Math.max(width, height)));
+    const blob = await new Promise((resolve) => photo.toBlob(resolve, "image/jpeg", 0.85));
+    const poster = draw(image, width, height, posterScale(width, height)).toDataURL("image/jpeg", 0.75);
+    if (!blob) throw new Error();
+    return { blob, duration: 0, poster };
+  } catch {
+    throw new Error("photo_unreadable");
+  } finally {
+    URL.revokeObjectURL(image.src);
+  }
 }
 
 /** Reads a video from the guest's gallery. Throws "too_long", "too_big" or "unreadable". */

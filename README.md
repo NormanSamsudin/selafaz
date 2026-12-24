@@ -1,11 +1,11 @@
 # Selafaz
 
-Wedding wishes from every table. Guests scan the QR code, record a video of up to a minute, add a few words, and see everyone else's wishes.
+Wedding wishes from every table. Guests scan the QR code, record a video of up to a minute or choose a photo, add a few words, and see everyone else's wishes.
 
 - **Site:** plain HTML, CSS and JavaScript in `public/`. There is no build step. It can be added to the home screen and keeps an unsent wish on the phone if the signal drops.
 - **Server:** one Cloudflare Worker in `src/`.
 - **Words and cover pictures:** Cloudflare D1.
-- **Videos:** a private Backblaze B2 bucket. Guests only reach it through the Worker, which keeps videos in Cloudflare's cache.
+- **Videos and photos:** a private Backblaze B2 bucket. Guests only reach it through the Worker, which keeps them in Cloudflare's cache.
 
 ## Change the couple or the look
 
@@ -49,8 +49,8 @@ There is no host page yet. In the Cloudflare dashboard, open the `selafaz` D1 da
 UPDATE wishes SET hidden = 1 WHERE id = '...';
 ```
 
-The wish leaves the wall at once. Its video can stay in Cloudflare's cache for up to an hour.
+The wish leaves the wall at once. Its video or photo can stay in Cloudflare's cache for up to an hour.
 
 ## Limits
 
-One minute and 95 MB for each video, and 9.5 GB for all of them together, which stays inside B2's free 10 GB. They are set in `src/index.ts` and `public/js/config.js`.
+One minute and 95 MB for each video, 5 MB for each photo, and 9.5 GB for everything together, which stays inside B2's free 10 GB. They are set in `src/index.ts` and `public/js/config.js`.

@@ -13,7 +13,7 @@ const words = { message: "Be happy", name: "Mei", emblem: "daisy", duration: 12,
 const call = (path, init) => fetch(`${site.url}/api/wishes${path}`, init);
 const putWords = (id, changes = {}) => call(`/${id}`, { method: "PUT", body: JSON.stringify({ ...words, ...changes }) });
 const putVideo = (id, body = randomBytes(5000), type = "video/mp4") =>
-  call(`/${id}/video`, { method: "PUT", body, headers: { "Content-Type": type, "X-Video-Sha1": createHash("sha1").update(body).digest("hex") } });
+  call(`/${id}/media`, { method: "PUT", body, headers: { "Content-Type": type, "X-Media-Sha1": createHash("sha1").update(body).digest("hex") } });
 const wallIds = async () => (await (await call("")).json()).wishes.map((wish) => wish.id);
 
 test("a wish shows on the wall only once its video is stored", async () => {
@@ -29,7 +29,7 @@ test("a wish shows on the wall only once its video is stored", async () => {
   assert.equal(wish.message, "Be happy");
   assert.equal(wish.duration, 12);
 
-  const full = await call(`/${id}/video`);
+  const full = await call(`/${id}/media`);
   assert.equal(full.headers.get("content-type"), "video/mp4");
   assert.deepEqual(Buffer.from(await full.arrayBuffer()), video);
   const poster = await call(`/${id}/poster`);
@@ -42,10 +42,22 @@ test("part of a video can be asked for", async () => {
   const video = randomBytes(5000);
   await putWords(id);
   await putVideo(id, video);
-  const part = await call(`/${id}/video`, { headers: { Range: "bytes=100-199" } });
+  const part = await call(`/${id}/media`, { headers: { Range: "bytes=100-199" } });
   assert.equal(part.status, 206);
   assert.equal(part.headers.get("content-range"), "bytes 100-199/5000");
   assert.deepEqual(Buffer.from(await part.arrayBuffer()), video.subarray(100, 200));
+});
+
+test("a wish can have a photo instead of a video", async () => {
+  const id = randomUUID();
+  const photo = randomBytes(2000);
+  await putWords(id, { duration: 0 });
+  assert.equal((await putVideo(id, randomBytes(5_000_001), "image/jpeg")).status, 413);
+  assert.equal((await putVideo(id, photo, "image/jpeg")).status, 200);
+  assert.equal((await (await call(`/${id}`)).json()).isPhoto, true);
+  const saved = await call(`/${id}/media`);
+  assert.equal(saved.headers.get("content-type"), "image/jpeg");
+  assert.deepEqual(Buffer.from(await saved.arrayBuffer()), photo);
 });
 
 test("both words and a video are required", async () => {
@@ -67,7 +79,7 @@ test("sending again after a failure makes one wish, and a posted wish can't be c
   site.b2.uploadsFail = true;
   const failed = await putVideo(id);
   assert.equal(failed.status, 502);
-  assert.deepEqual(await failed.json(), { error: "video_storage", detail: "upload 503" });
+  assert.deepEqual(await failed.json(), { error: "storage", detail: "upload 503" });
   site.b2.uploadsFail = false;
   assert.ok(!(await wallIds()).includes(id));
 
@@ -99,5 +111,5 @@ test("the wall comes in pages without gaps or repeats", async () => {
   assert.equal(second.next, null);
   const ids = [...first.wishes, ...second.wishes].map((wish) => wish.id);
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 30);
+  assert.equal(ids.length, 31);
 });

@@ -1,11 +1,11 @@
 // The guest's unfinished wish, kept on their phone so that a lost signal or a closed tab doesn't lose it.
-// `video` is { id, blob, duration, poster }. `words` is { message, name, emblem }.
+// `media` is { id, blob, duration, poster }, where the blob is a video or a photo. `words` is { message, name, emblem }.
 
 import { defaultEmblem } from "/theme/theme.js";
 
 const emptyWords = () => ({ message: "", name: "", emblem: defaultEmblem });
 
-export const draft = { video: null, words: emptyWords(), queued: false };
+export const draft = { media: null, words: emptyWords(), queued: false };
 
 let opening;
 function database() {
@@ -33,14 +33,14 @@ async function run(mode, action) {
 }
 
 export async function loadDraft() {
-  draft.video = (await run("readonly", (s) => s.get("video"))) ?? null;
+  draft.media = (await run("readonly", (s) => s.get("video"))) ?? null;
   draft.words = (await run("readonly", (s) => s.get("words"))) ?? emptyWords();
   draft.queued = (await run("readonly", (s) => s.get("queued"))) ?? false;
 }
 
-export function saveVideo(video) {
-  draft.video = video;
-  return run("readwrite", (s) => s.put(video, "video"));
+export function saveMedia(media) {
+  draft.media = media;
+  return run("readwrite", (s) => s.put(media, "video"));
 }
 
 export function saveWords(changes) {
@@ -54,6 +54,6 @@ export function setQueued(queued) {
 }
 
 export function clearDraft() {
-  Object.assign(draft, { video: null, words: emptyWords(), queued: false });
+  Object.assign(draft, { media: null, words: emptyWords(), queued: false });
   return run("readwrite", (s) => s.clear());
 }
