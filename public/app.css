@@ -94,6 +94,7 @@ legend, label { font-weight: 600; padding: 0; }
 .sheet h2 { margin: 0; padding: 20px 112px 0 8px; font: 500 26px/1.1 var(--font-display); }
 .sheet .message { padding: 12px 8px 0; font-size: 18px; white-space: pre-line; }
 .sheet .error { padding: 12px 8px 0; }
+.sheet .fine { padding: 6px 8px 0; }
 
 /* Choosing how to send */
 .choose .art { flex: 1 1 0; min-height: 120px; }

@@ -136,6 +136,34 @@ test("a device that records poor MP4 uses WebM instead", async () => {
   assert.equal(await healthy.evaluate(async () => (await import("/js/draft.js")).draft.media.blob.type), "video/mp4");
 });
 
+test("a wish that won't open says why", async () => {
+  const page = await openPhone();
+  await recordVideo(page);
+  await page.getByRole("link", { name: "Use this video" }).click();
+  await page.getByLabel("Dear").fill("Hello");
+  await page.getByLabel("Your name").fill("Mei");
+  await page.locator("[type=submit]").click();
+  await page.getByRole("heading", { name: "Thank you, Mei" }).waitFor();
+  const { wishes } = await (await fetch(`${site.url}/api/wishes`)).json();
+  const file = [...site.b2.files.keys()].find((name) => name.includes(wishes[0].id));
+  const good = site.b2.files.get(file);
+
+  const reasons = [
+    [() => site.b2.files.set(file, { ...good, body: Buffer.alloc(5000, "x") }), "The file may be damaged", "e1-damaged"],
+    [() => site.b2.files.delete(file), "Error: storage download 404", "e2-missing"],
+  ];
+  for (const [breakIt, text, name] of reasons) {
+    breakIt();
+    const other = await openPhone();
+    await other.getByRole("link", { name: "Open the wish from Mei" }).click();
+    await other.getByRole("button", { name: /Play the video from Mei/ }).click();
+    await other.getByText(text).waitFor();
+    await shot(other, name);
+    assert.deepEqual(other.problems, []);
+  }
+  site.b2.files.set(file, good);
+});
+
 test("without a signal, the wish waits on the phone and then sends itself", async () => {
   const page = await openPhone();
   await recordVideo(page);

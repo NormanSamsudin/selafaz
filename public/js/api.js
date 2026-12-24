@@ -24,6 +24,21 @@ export const getWish = (id) => getJson(`/api/wishes/${id}`);
 export const posterUrl = (id) => `/api/wishes/${id}/poster`;
 export const mediaUrl = (id) => `/api/wishes/${id}/media`;
 
+/** Asks for the first bytes of a video or photo. Throws an ApiError if they don't come. */
+export async function checkMedia(id) {
+  let res;
+  try {
+    res = await fetch(mediaUrl(id), { headers: { Range: "bytes=0-1" }, cache: "no-store" });
+  } catch {
+    throw new ApiError("network");
+  }
+  if (!res.ok) {
+    const { error = "server", detail = res.status } = await res.json().catch(() => ({}));
+    throw new ApiError(error, detail);
+  }
+  await res.body?.cancel();
+}
+
 // XMLHttpRequest, because fetch can't report how much of an upload has gone.
 function put(path, headers, body, onProgress) {
   return new Promise((resolve, reject) => {

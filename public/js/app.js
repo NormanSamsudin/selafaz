@@ -1,4 +1,4 @@
-import { ApiError, getWish, listWishes, mediaUrl, posterUrl, sendWish } from "./api.js";
+import { ApiError, checkMedia, getWish, listWishes, mediaUrl, posterUrl, sendWish } from "./api.js";
 import { canUse, chooseFormat, closeCamera, openCamera, readPhotoFile, readVideoFile, record, takePhoto } from "./camera.js";
 import { coupleNames, firstLines, ideas, MAX_LETTERS, MAX_NAME, MAX_SECONDS } from "./config.js";
 import { clearDraft, draft, loadDraft, saveMedia, saveWords, setQueued } from "./draft.js";
@@ -267,15 +267,17 @@ function openWish(wish) {
           }
           <button class="round close" type="button" aria-label="Close">${icons.close}</button>
           <img class="emblem" src="${emblemOf(wish.emblem).src}" alt=""></div>
-        <h2>${wish.name}</h2><p class="message">${wish.message}</p><p class="error" role="alert"></p>
+        <h2>${wish.name}</h2><p class="message">${wish.message}</p><p class="error" role="alert"></p><p class="fine"></p>
       </article></dialog>`,
   );
   const dialog = $("dialog");
   const sheet = $(".sheet");
   const media = $(".sheet video, .sheet .photo");
   if (!wish.isPhoto) wirePlayer(media, $(".sheet .pill"));
-  media.addEventListener("error", () => {
-    $(".sheet .error").textContent = `This ${wish.isPhoto ? "photo can’t load" : "video can’t play"} right now. Check your signal and open the wish again.`;
+  media.addEventListener("error", async () => {
+    const [problem, cause] = await findProblem(wish, media.error);
+    sheet.querySelector(".error").textContent = problem;
+    sheet.querySelector(".fine").textContent = cause;
   });
   // Closing goes through the address, so the phone's Back button does the same thing.
   const close = () => (cameFromWall ? history.back() : replace("/"));
@@ -296,6 +298,19 @@ function openWish(wish) {
     media.pause?.();
     opened = null;
   };
+}
+
+/** Works out why a wish won't open: the signal, the storage, or the file. The second text is for finding the cause. */
+async function findProblem({ id, isPhoto }, error) {
+  const kind = isPhoto ? "photo" : "video";
+  try {
+    await checkMedia(id);
+  } catch ({ code, detail }) {
+    if (code === "network") return [`This ${kind} can’t load right now. Check your signal and open the wish again.`, ""];
+    return [`This ${kind} can’t load right now. Try again in a few minutes.`, `Error: ${code} ${detail}`];
+  }
+  const cause = error ? `Error: media ${error.code} ${error.message}`.trim() : "";
+  return [`This ${kind} can’t be shown on this phone or browser. The file may be damaged.`, cause];
 }
 
 async function closeWish() {
@@ -513,9 +528,17 @@ function showReview() {
           : html`<video src="${source}" poster="${poster}" playsinline aria-label="Your video"></video>
             <button class="pill" type="button" aria-label="Play your video">${icons.play}Play${duration ? ` ${clock(duration)}` : ""}</button>`
       }</div>
+      <p class="error" role="alert"></p>
       <div class="pair"><a class="button outline" href="#/${from}">${{ add: "Choose again", photo: "Take another", record: "Record again" }[from]}</a><a class="button" href="#/write">${photo ? "Use this photo" : "Use this video"}</a></div>`,
   );
-  if (!photo) wirePlayer($("video"), $(".pill"));
+  if (!photo) {
+    wirePlayer($("video"), $(".pill"));
+    // Better to find out now than after every guest has tried to open it.
+    $("video").addEventListener("error", () => {
+      $(".error").textContent = "This video didn’t come out properly. Please try again.";
+      $(".pair").lastElementChild.remove();
+    });
+  }
   leave = () => URL.revokeObjectURL(source);
 }
 
