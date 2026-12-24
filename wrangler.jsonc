@@ -2,6 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "selafaz",
   "main": "src/index.ts",
+  // The public address: selafaz.<your account>.workers.dev
+  "workers_dev": true,
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
   // Keeps videos at the edge, so B2 is read once and not for every guest.
