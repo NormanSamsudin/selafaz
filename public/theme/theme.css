@@ -1,0 +1,29 @@
+/* Every colour and font on the site. Swap this file and theme.js to change the theme. */
+@font-face { font-family: Kalnia; font-weight: 100 700; font-display: swap; src: url("fonts/kalnia-latin-wght-normal.woff2") format("woff2"); }
+@font-face { font-family: Kalnia; font-weight: 100 700; font-display: swap; src: url("fonts/kalnia-latin-ext-wght-normal.woff2") format("woff2"); unicode-range: U+0100-02BA, U+1E00-1EFF, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Hanken Grotesk"; font-weight: 100 900; font-display: swap; src: url("fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2"); }
+@font-face { font-family: "Hanken Grotesk"; font-weight: 100 900; font-display: swap; src: url("fonts/hanken-grotesk-latin-ext-wght-normal.woff2") format("woff2"); unicode-range: U+0100-02BA, U+1E00-1EFF, U+2C60-2C7F, U+A720-A7FF; }
+
+:root {
+  --font-display: Kalnia, Georgia, serif;
+  --font-body: "Hanken Grotesk", system-ui, sans-serif;
+
+  --ink: #0f3b2e;
+  --ink-soft: #5b6f67;
+  --paper: #ffffff;
+  --ground: #f9bfd3;
+  --ground-soft: #fde7ef;
+  --ground-offline: #b89beb;
+  --stage: #0f3b2e;
+  --on-stage: #ffffff;
+  --action: #0f3b2e;
+  --on-action: #ffffff;
+  --off: #dce3e0;
+  --on-off: #3f564d;
+  --record: #ee4b3a;
+  --alert: #a3241b;
+  --focus: #7e5cc2;
+
+  --radius-card: 22px;
+  --radius-media: 14px;
+}

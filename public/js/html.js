@@ -1,0 +1,40 @@
+const escapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+
+class Html {
+  constructor(text) {
+    this.text = text;
+  }
+  toString() {
+    return this.text;
+  }
+}
+
+/** Marks markup that we wrote ourselves as safe to insert. Never pass it anything a guest typed. */
+export const raw = (text) => new Html(text);
+
+const render = (value) => {
+  if (value === null || value === undefined || value === false) return "";
+  if (Array.isArray(value)) return value.map(render).join("");
+  return value instanceof Html ? value.text : String(value).replace(/[&<>"']/g, (c) => escapes[c]);
+};
+
+/** Template tag that escapes every inserted value unless it is markup from html or raw. */
+export const html = (strings, ...values) =>
+  new Html(strings.reduce((text, part, i) => text + render(values[i - 1]) + part));
+
+const line = (paths) =>
+  raw(
+    `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`,
+  );
+
+export const icons = {
+  back: line('<path d="M15 5l-7 7 7 7"/>'),
+  next: line('<path d="M9 5l7 7-7 7"/>'),
+  camera: line('<rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 11l5.5-3v8l-5.5-3"/>'),
+  flip: line(
+    '<path d="M4 10a8 8 0 0 1 14-3.500L20 9"/><path d="M20 4v5h-5"/><path d="M20 14a8 8 0 0 1-14 3.500L4 15"/><path d="M4 20v-5h5"/>',
+  ),
+  play: raw(
+    '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.500v15l12.500-7.500z"/></svg>',
+  ),
+};

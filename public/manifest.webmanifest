@@ -1,0 +1,15 @@
+{
+  "name": "Selafaz",
+  "short_name": "Selafaz",
+  "description": "Wedding wishes from every table",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f9bfd3",
+  "theme_color": "#f9bfd3",
+  "icons": [
+    { "src": "/theme/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/theme/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/theme/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

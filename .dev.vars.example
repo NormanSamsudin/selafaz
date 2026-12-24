@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local development. Never commit the real values.
+B2_KEY_ID=
+B2_APPLICATION_KEY=
+B2_BUCKET=

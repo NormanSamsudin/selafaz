@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "selafaz",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // Keeps videos at the edge, so B2 is read once and not for every guest.
+  // Cloudflare also answers Range requests from this cache, which iPhones need.
+  "cache": { "enabled": true },
+  "assets": {
+    "directory": "./public",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "selafaz", "migrations_dir": "migrations" }
+  ]
+}
