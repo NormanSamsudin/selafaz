@@ -1,6 +1,6 @@
 // Opens the site without a signal: pages, pictures and the last wall seen come from the cache.
 // The network always wins when there is one. Videos and full photos are never cached here.
-const CACHE = "selafaz-5";
+const CACHE = "selafaz-6";
 
 // Saved on the first visit, so a guest who loses signal can still reopen the page to an unsent wish.
 const SHELL = [

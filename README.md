@@ -1,6 +1,6 @@
 # Selafaz
 
-Wedding wishes from every table. Guests scan the QR code, record a video of up to a minute or choose a photo, add a few words, and see everyone else's wishes.
+Wedding wishes from every table. Guests scan the QR code, record a video of up to a minute or take a photo, add a few words, and see everyone else's wishes.
 
 - **Site:** plain HTML, CSS and JavaScript in `public/`. There is no build step. It can be added to the home screen and keeps an unsent wish on the phone if the signal drops.
 - **Server:** one Cloudflare Worker in `src/`.

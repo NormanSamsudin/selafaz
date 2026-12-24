@@ -11,33 +11,54 @@ const POSTER_WIDTH = 480;
 const POSTER_HEIGHT = 960;
 const PHOTO_SIDE = 1600;
 
-export const canRecord = () => Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+/** `mode` is "record" for a video, or "photo". */
+export const canUse = (mode) => Boolean(navigator.mediaDevices?.getUserMedia && (mode === "photo" || window.MediaRecorder));
 
-export function openCamera(facing) {
+/** Photos get a sharper picture and don't need the microphone. */
+export function openCamera(facing, mode) {
+  const isPhoto = mode === "photo";
+  const [width, height] = isPhoto ? [1920, 1440] : [1280, 720];
   return navigator.mediaDevices.getUserMedia({
-    video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } },
-    audio: { echoCancellation: true, noiseSuppression: true },
+    video: { facingMode: facing, width: { ideal: width }, height: { ideal: height }, frameRate: { ideal: 30, max: 30 } },
+    audio: isPhoto ? false : { echoCancellation: true, noiseSuppression: true },
   });
 }
 
 export const closeCamera = (stream) => stream?.getTracks().forEach((track) => track.stop());
 
-function draw(source, width, height, scale) {
+/** Draws the part of `source` that starts at `left`, `top`. */
+function draw(source, { left = 0, top = 0, width, height }, scale) {
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
   const context = canvas.getContext("2d");
   context.fillStyle = "white"; // Behind see-through pictures, which JPEG would turn black.
   context.fillRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  context.drawImage(source, left, top, width, height, 0, 0, canvas.width, canvas.height);
   return canvas;
 }
 
-const posterScale = (width, height) => Math.min(1, POSTER_WIDTH / width, POSTER_HEIGHT / height);
+const posterScale = ({ width, height }) => Math.min(1, POSTER_WIDTH / width, POSTER_HEIGHT / height);
 
 function takePoster(video) {
-  const { videoWidth: width, videoHeight: height } = video;
-  return width ? draw(video, width, height, posterScale(width, height)).toDataURL("image/jpeg", 0.75) : null;
+  const area = { width: video.videoWidth, height: video.videoHeight };
+  return area.width ? draw(video, area, posterScale(area)).toDataURL("image/jpeg", 0.75) : null;
+}
+
+async function toPhoto(source, area) {
+  const photo = draw(source, area, Math.min(1, PHOTO_SIDE / Math.max(area.width, area.height)));
+  const blob = await new Promise((resolve) => photo.toBlob(resolve, "image/jpeg", 0.85));
+  if (!blob) throw new Error("photo_unreadable");
+  return { blob, duration: 0, poster: draw(source, area, posterScale(area)).toDataURL("image/jpeg", 0.75) };
+}
+
+/** Takes the picture that the guest sees: the preview fills its box, so its hidden edges are cut off here too. */
+export function takePhoto(preview) {
+  const { videoWidth, videoHeight, clientWidth, clientHeight } = preview;
+  const scale = Math.max(clientWidth / videoWidth, clientHeight / videoHeight);
+  const width = clientWidth / scale;
+  const height = clientHeight / scale;
+  return toPhoto(preview, { left: (videoWidth - width) / 2, top: (videoHeight - height) / 2, width, height });
 }
 
 /** Records until stop() is called or the time is up. `preview` is the element showing the stream. */
@@ -82,12 +103,7 @@ export async function readPhotoFile(file) {
   image.src = URL.createObjectURL(file);
   try {
     await image.decode();
-    const { naturalWidth: width, naturalHeight: height } = image;
-    const photo = draw(image, width, height, Math.min(1, PHOTO_SIDE / Math.max(width, height)));
-    const blob = await new Promise((resolve) => photo.toBlob(resolve, "image/jpeg", 0.85));
-    const poster = draw(image, width, height, posterScale(width, height)).toDataURL("image/jpeg", 0.75);
-    if (!blob) throw new Error();
-    return { blob, duration: 0, poster };
+    return await toPhoto(image, { width: image.naturalWidth, height: image.naturalHeight });
   } catch {
     throw new Error("photo_unreadable");
   } finally {

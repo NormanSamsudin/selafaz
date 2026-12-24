@@ -43,8 +43,13 @@ async function shot(page, name) {
   }
 }
 
-async function recordVideo(page) {
+async function choose(page, option) {
   await page.getByRole("link", { name: "Add your wish" }).click();
+  await page.getByRole("link", { name: option }).click();
+}
+
+async function recordVideo(page) {
+  await choose(page, "Record a video");
   await page.locator(".shutter:enabled").click();
   await page.getByText("0:02 of 1:00").waitFor();
   await page.getByRole("button", { name: "Stop recording" }).click();
@@ -57,6 +62,9 @@ test("a guest records, writes and sends, and everyone sees the wish", async () =
   await shot(page, "1-empty");
 
   await page.getByRole("link", { name: "Add your wish" }).click();
+  await page.getByRole("heading", { name: "How do you want to send" }).waitFor();
+  await shot(page, "2-choose");
+  await page.getByRole("link", { name: "Record a video" }).click();
   await page.locator(".shutter:enabled").waitFor();
   await shot(page, "2-record");
   await page.locator(".shutter").click();
@@ -135,7 +143,7 @@ test("a storage problem is named on the screen, and the wish sends once it is fi
 
 test("a guest with the camera off can choose a video", async () => {
   const page = await openPhone({ camera: false });
-  await page.getByRole("link", { name: "Add your wish" }).click();
+  await choose(page, "Record a video");
   await page.getByRole("heading", { name: "Your camera is turned off" }).waitFor();
   await shot(page, "8-blocked");
   await page.locator("input[type=file]").setInputFiles({ name: "a.mp4", mimeType: "video/mp4", buffer: Buffer.from("no") });
@@ -146,7 +154,35 @@ test("a guest with the camera off can choose a video", async () => {
   assert.deepEqual(page.problems, []);
 });
 
-test("a guest sends a photo instead of a video", async () => {
+test("a guest takes a photo with the camera", async () => {
+  const page = await openPhone();
+  await choose(page, "Take a photo");
+  await page.getByRole("heading", { name: "Take a photo" }).waitFor();
+  await page.locator(".shutter:enabled").waitFor();
+  await page.waitForFunction(() => document.querySelector("video").videoWidth > 0);
+  const tracks = await page.evaluate(() => document.querySelector("video").srcObject.getTracks().map((track) => track.kind));
+  assert.deepEqual(tracks, ["video"]);
+  await shot(page, "c1-photo");
+  const box = await page.locator(".stage video").boundingBox();
+  await page.getByRole("button", { name: "Take the photo" }).click();
+  await page.getByRole("heading", { name: "Check your photo" }).waitFor();
+  const shape = await page.locator(".photo").evaluate((image) => image.decode().then(() => image.naturalWidth / image.naturalHeight));
+  assert.ok(Math.abs(shape - box.width / box.height) < 0.01, "the photo should match what the preview showed");
+  await shot(page, "c2-review");
+  await page.getByRole("link", { name: "Take another" }).click();
+  await page.getByRole("heading", { name: "Take a photo" }).waitFor();
+  await page.locator(".shutter:enabled").waitFor();
+  await page.waitForFunction(() => document.querySelector("video").videoWidth > 0);
+  await page.getByRole("button", { name: "Take the photo" }).click();
+  await page.getByRole("link", { name: "Use this photo" }).click();
+  await page.getByLabel("Dear").fill("Smile!");
+  await page.getByLabel("Your name").fill("Lina");
+  await page.locator("[type=submit]").click();
+  await page.getByRole("heading", { name: "Thank you, Lina" }).waitFor();
+  assert.deepEqual(page.problems, []);
+});
+
+test("a guest sends a photo from their gallery", async () => {
   const page = await openPhone();
   const picture = await page.evaluate(() => {
     const canvas = Object.assign(document.createElement("canvas"), { width: 3000, height: 2000 });
@@ -158,14 +194,14 @@ test("a guest sends a photo instead of a video", async () => {
     return canvas.toDataURL("image/png").split(",")[1];
   });
   await page.getByRole("link", { name: "Add your wish" }).click();
-  await page.locator(".shutter:enabled").waitFor();
-  const input = page.getByLabel("Send a photo instead");
+  const input = page.getByLabel("Choose from your gallery");
   await input.setInputFiles({ name: "a.png", mimeType: "image/png", buffer: Buffer.from("no") });
   await page.getByText("That photo can’t be opened here").waitFor();
-  await shot(page, "p1-record");
+  await shot(page, "p1-choose");
   await input.setInputFiles({ name: "a.png", mimeType: "image/png", buffer: Buffer.from(picture, "base64") });
   await page.getByRole("heading", { name: "Check your photo" }).waitFor();
   await shot(page, "p2-review");
+  assert.equal(await page.getByRole("link", { name: "Choose again" }).getAttribute("href"), "#/add");
   await page.getByRole("link", { name: "Use this photo" }).click();
   await page.getByText("Your photo is ready").waitFor();
   await page.getByLabel("Dear").fill("A picture from table four");
@@ -229,6 +265,14 @@ test("the wall loads in groups, shuffles everyone, and fits small phones", async
     assert.equal(new Set(ids).size, total);
     await shot(page, `9-end-${width}`);
     if (width === 320) {
+      await page.getByRole("link", { name: "Add your wish" }).click();
+      await shot(page, "9-choose-320");
+      assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), "every option should fit");
+      await page.getByRole("link", { name: "Take a photo" }).click();
+      await page.locator(".shutter:enabled").waitFor();
+      await shot(page, "9-photo-320");
+      await page.goBack();
+      await page.goBack();
       await recordVideo(page);
       await shot(page, "9-review-320");
       await page.getByRole("link", { name: "Use this video" }).click();

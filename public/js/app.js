@@ -1,5 +1,5 @@
 import { ApiError, getWish, listWishes, mediaUrl, posterUrl, sendWish } from "./api.js";
-import { canRecord, closeCamera, openCamera, readPhotoFile, readVideoFile, record } from "./camera.js";
+import { canUse, closeCamera, openCamera, readPhotoFile, readVideoFile, record, takePhoto } from "./camera.js";
 import { coupleNames, firstLines, ideas, MAX_LETTERS, MAX_NAME, MAX_SECONDS } from "./config.js";
 import { clearDraft, draft, loadDraft, saveMedia, saveWords, setQueued } from "./draft.js";
 import { html, icons, raw } from "./html.js";
@@ -35,12 +35,15 @@ function route() {
   switch (screen) {
     case "wish":
       return showWish(id);
+    case "add":
+      return showChoice();
     case "record":
-      return showRecord();
+    case "photo":
+      return showCamera(screen);
     case "review":
-      return hasMedia ? showReview() : replace("/record");
+      return hasMedia ? showReview() : replace("/add");
     case "write":
-      return hasMedia ? showWrite() : replace("/record");
+      return hasMedia ? showWrite() : replace("/add");
     case "saved":
       return hasMedia && draft.queued ? showSaved() : replace("/");
     case "thanks":
@@ -54,7 +57,7 @@ function route() {
 
 const names = html`<span class="names">${coupleNames}</span>`;
 const brand = html`<p class="brand"><img src="${logo}" alt="">Selafaz</p>`;
-const addButton = html`<a class="button" href="#/record">${icons.camera}Add your wish</a>`;
+const addButton = html`<a class="button" href="#/add">${icons.camera}Add your wish</a>`;
 const header = (title, back) => html`
   <header class="bar"><a class="round plain" href="#${back}" aria-label="Back">${icons.back}</a><h1>${title}</h1></header>`;
 
@@ -116,7 +119,7 @@ function drawWall() {
       "empty",
       html`${raw(art.empty())}
         <section class="foot"><h1>Be the first to wish ${names}</h1>
-          <p>Record a short video or choose a photo, then write a few words to go with it. Your wish will show here for every guest.</p>
+          <p>Record a short video or take a photo, then write a few words to go with it. Your wish will show here for every guest.</p>
           ${addButton}${brand}</section>`,
     );
     return;
@@ -306,30 +309,57 @@ async function closeWish() {
   cardOf(id)?.querySelector("a").focus({ preventScroll: true });
 }
 
-// ---------- Recording ----------
+// ---------- Choosing how to send ----------
+
+function showChoice() {
+  const option = (icon, title, note) => html`<span class="round">${icon}</span><span><b>${title}</b>${note}</span>`;
+  show(
+    "choose",
+    html`${raw(art.empty())}<a class="round back" href="#/" aria-label="Back">${icons.back}</a>
+      <section class="foot"><h1>How do you want to send your wish?</h1>
+        <a class="option" href="#/record">${option(icons.camera, "Record a video", "Up to 1 minute")}</a>
+        <a class="option" href="#/photo">${option(icons.photo, "Take a photo", "With your phone’s camera")}</a>
+        <label class="option"><input class="hidden" type="file" accept="image/*,video/*">${option(icons.upload, "Choose from your gallery", "A photo or video you already have")}</label>
+        <p class="error" role="alert"></p></section>`,
+  );
+  wireFile($("input"), (problem) => ($(".error").textContent = problem));
+}
+
+// ---------- The camera ----------
 
 let facing = "user";
+const cameras = {
+  record: {
+    title: "Record your wish",
+    text: "You have up to 1 minute. Every guest will see it, and you’ll write a few words next.",
+    action: "Start recording",
+  },
+  photo: {
+    title: "Take a photo",
+    text: "Get everyone at your table in. Every guest will see it, and you’ll write a few words next.",
+    action: "Take the photo",
+  },
+};
 
-async function showRecord() {
-  if (!canRecord()) return showBlocked();
+/** The camera. `mode` is "record" for a video or "photo". */
+function showCamera(mode) {
+  if (!canUse(mode)) return showBlocked(mode);
+  const { title, text, action } = cameras[mode];
   show(
-    "record",
+    `record ${mode}-mode`,
     html`<div class="stage"><video autoplay muted playsinline aria-label="Your camera"></video>${raw(art.camera())}
-        <a class="round" href="#/" aria-label="Back">${icons.back}</a>
-        <p class="timer" role="timer" hidden><span></span><time></time></p></div>
-      <section class="panel"><div class="talk"><h1>Record your wish</h1>
-          <p>You have up to 1 minute, or you can send a photo instead. Every guest will see it, and you’ll write a few words next.</p></div>
+        <a class="round" href="#/add" aria-label="Back">${icons.back}</a>
+        <p class="timer" role="timer" hidden><span></span><time></time></p>
+        <div class="flash"></div></div>
+      <section class="panel"><div class="talk"><h1>${title}</h1><p>${text}</p></div>
         <p class="error" role="alert"></p>
         <div class="controls">
-          <label class="choice"><input class="hidden" type="file" accept="image/*" aria-label="Send a photo instead"><span class="round light">${icons.photo}</span>Photo</label>
-          <button class="shutter" type="button" aria-label="Start recording" disabled><span></span></button>
+          <button class="shutter" type="button" aria-label="${action}" disabled><span></span></button>
           <button class="choice flip" type="button" aria-label="Switch camera"><span class="round light">${icons.flip}</span>Flip</button></div></section>`,
   );
   const preview = $("video");
   const shutter = $(".shutter");
   const flip = $(".flip");
-  const choice = $("label.choice");
-  wireFile($("input"), (problem) => ($(".panel .error").textContent = problem));
   let stream;
   let recording;
   let left = false;
@@ -346,9 +376,9 @@ async function showRecord() {
     shutter.disabled = flip.disabled = true;
     closeCamera(stream);
     try {
-      stream = await openCamera(facing);
+      stream = await openCamera(facing, mode);
     } catch {
-      if (!left) showBlocked();
+      if (!left) showBlocked(mode);
       return;
     }
     if (left) return closeCamera(stream);
@@ -357,12 +387,28 @@ async function showRecord() {
     shutter.disabled = flip.disabled = false;
   }
 
+  async function snap() {
+    shutter.disabled = flip.disabled = true;
+    preview.pause(); // Holds the picture still, so the guest sees what was taken.
+    app.classList.add("snapped");
+    try {
+      const [photo] = await Promise.all([takePhoto(preview), new Promise((resolve) => setTimeout(resolve, 250))]);
+      if (!left) keepMedia(photo, mode);
+    } catch {
+      if (left) return;
+      app.classList.remove("snapped");
+      $(".panel .error").textContent = "The photo didn’t work. Try again.";
+      start();
+    }
+  }
+
   flip.addEventListener("click", () => {
     facing = facing === "user" ? "environment" : "user";
     start();
   });
 
   shutter.addEventListener("click", async () => {
+    if (mode === "photo") return snap();
     if (recording) return recording.stop();
     let idea = 0;
     const timer = $(".timer");
@@ -370,13 +416,13 @@ async function showRecord() {
     try {
       recording = record(stream, preview, tick);
     } catch {
-      return showBlocked();
+      return showBlocked(mode);
     }
     tick(0);
     timer.hidden = false;
     app.classList.add("live");
     shutter.setAttribute("aria-label", "Stop recording");
-    $(".stage .round").hidden = flip.hidden = choice.hidden = true;
+    $(".stage .round").hidden = flip.hidden = true;
     $(".panel .error").textContent = "";
     $(".talk").innerHTML = html`<p class="idea" aria-live="polite">${ideas[idea]}</p><button class="link" type="button">Show another idea</button>`;
     $(".link").addEventListener("click", () => {
@@ -386,9 +432,9 @@ async function showRecord() {
     try {
       const video = await recording.done;
       if (left) return;
-      keepMedia({ ...video, duration: Math.max(1, Math.round(video.duration)) });
+      keepMedia({ ...video, duration: Math.max(1, Math.round(video.duration)) }, mode);
     } catch {
-      if (!left) showBlocked("The recording didn’t work. Try again, or use a photo or video you’ve already taken.");
+      if (!left) showBlocked(mode, "The recording didn’t work. Try again, or use a photo or video you’ve already taken.");
     }
   });
 
@@ -397,9 +443,10 @@ async function showRecord() {
 
 const isPhoto = (media) => media.blob.type.startsWith("image/");
 
-function keepMedia(media) {
+/** `from` is the screen that a guest returns to if they want a different one. */
+function keepMedia(media, from) {
   // A new video or photo is a new wish, so it gets its own id.
-  saveMedia({ id: crypto.randomUUID(), ...media });
+  saveMedia({ id: crypto.randomUUID(), from, ...media });
   setQueued(false);
   go("/review");
 }
@@ -420,7 +467,7 @@ function wireFile(input, onProblem) {
     input.disabled = true;
     try {
       const media = await (file.type.startsWith("image/") ? readPhotoFile(file) : readVideoFile(file));
-      if (input.isConnected) keepMedia({ ...media, duration: Math.round(media.duration) });
+      if (input.isConnected) keepMedia({ ...media, duration: Math.round(media.duration) }, "add");
     } catch (error) {
       if (input.isConnected) onProblem(fileProblems[error.message] ?? fileProblems.unreadable);
     }
@@ -429,42 +476,42 @@ function wireFile(input, onProblem) {
   });
 }
 
-function showBlocked(problem = "") {
+function showBlocked(mode, problem = "") {
   show(
     "blocked",
-    html`<a class="round plain" href="#/" aria-label="Back">${icons.back}</a>${raw(art.blocked())}
+    html`<a class="round plain" href="#/add" aria-label="Back">${icons.back}</a>${raw(art.blocked())}
       <section class="foot">
         ${
           problem
             ? html`<h1>Let’s try that again</h1><p>${problem}</p>`
             : html`<h1>Your camera is turned off</h1>
-              <p>To record, open this site’s settings in your browser, allow the camera and microphone, then try again.</p>
+              <p>Open this site’s settings in your browser, allow the camera${mode === "record" && " and microphone"}, then try again.</p>
               <p>You can also use a photo or video you’ve already taken.</p>`
         }
         <p class="error" role="alert"></p>
         <button class="button retry" type="button">Try the camera again</button>
         <label class="button outline"><input class="hidden" type="file" accept="image/*,video/*">Choose a photo or video</label></section>`,
   );
-  $(".retry").addEventListener("click", showRecord);
+  $(".retry").addEventListener("click", () => showCamera(mode));
   wireFile($("input"), (problem) => ($(".error").textContent = problem));
 }
 
 // ---------- Checking the video or photo ----------
 
 function showReview() {
-  const { blob, duration, poster } = draft.media;
+  const { blob, duration, poster, from = "add" } = draft.media;
   const source = URL.createObjectURL(blob);
   const photo = isPhoto(draft.media);
   show(
     "review",
-    html`${header(photo ? "Check your photo" : "Check your video", "/")}
+    html`${header(photo ? "Check your photo" : "Check your video", "/add")}
       <div class="player">${
         photo
           ? html`<img class="photo" src="${source}" alt="Your photo">`
           : html`<video src="${source}" poster="${poster}" playsinline aria-label="Your video"></video>
             <button class="pill" type="button" aria-label="Play your video">${icons.play}Play${duration ? ` ${clock(duration)}` : ""}</button>`
       }</div>
-      <div class="pair"><a class="button outline" href="#/record">${photo ? "Choose again" : "Record again"}</a><a class="button" href="#/write">${photo ? "Use this photo" : "Use this video"}</a></div>`,
+      <div class="pair"><a class="button outline" href="#/${from}">${{ add: "Choose again", photo: "Take another", record: "Record again" }[from]}</a><a class="button" href="#/write">${photo ? "Use this photo" : "Use this video"}</a></div>`,
   );
   if (!photo) wirePlayer($("video"), $(".pill"));
   leave = () => URL.revokeObjectURL(source);

@@ -95,13 +95,32 @@ legend, label { font-weight: 600; padding: 0; }
 .sheet .message { padding: 12px 8px 0; font-size: 18px; white-space: pre-line; }
 .sheet .error { padding: 12px 8px 0; }
 
-/* Recording */
+/* Choosing how to send */
+.choose .art { flex: 1 1 0; min-height: 120px; }
+.choose .back { position: absolute; left: 16px; top: 16px; }
+.choose .foot { gap: 12px; }
+.choose h1 { margin-bottom: 4px; font-size: 32px; }
+.option { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: 20px; background: var(--paper); font-size: 15px; font-weight: 400; text-decoration: none; cursor: pointer; }
+.option b { display: block; font-size: 18px; font-weight: 600; }
+.option:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; }
+/* All three options fit on the smallest phones without scrolling. */
+@media (max-width: 359px), (max-height: 640px) {
+  .choose .art { min-height: 88px; }
+  .choose .foot { gap: 10px; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); }
+  .choose h1 { font-size: 26px; }
+  .option { gap: 12px; padding: 10px 12px; }
+}
+
+/* The camera */
 .record { height: 100dvh; background: var(--stage); color: var(--on-stage); }
 .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .stage video { width: 100%; height: 100%; object-fit: cover; }
 .stage video.mirror { scale: -1 1; }
 .stage .art { position: absolute; left: 0; bottom: 0; height: auto; aspect-ratio: 390 / 180; }
 .stage .round { position: absolute; left: 16px; top: 16px; }
+.flash { position: absolute; inset: 0; background: var(--on-stage); opacity: 0; pointer-events: none; }
+.snapped .flash { animation: flash 250ms ease-out; }
+@keyframes flash { from { opacity: 0.9; } }
 .timer { position: absolute; top: 24px; left: 50%; translate: -50%; display: flex; align-items: center; gap: 10px; padding: 8px 18px; border-radius: 24px; background: var(--stage); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .timer span { width: 12px; height: 12px; border-radius: 50%; background: var(--record-dot); }
 .panel { position: relative; min-height: 264px; padding: 22px 24px max(28px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: space-between; gap: 16px; text-align: center; background: var(--stage); }
@@ -115,6 +134,7 @@ legend, label { font-weight: 600; padding: 0; }
 .shutter { grid-column: 2; display: flex; align-items: center; justify-content: center; width: 84px; height: 84px; padding: 0; border: 5px solid var(--on-stage); border-radius: 50%; background: none; }
 .shutter span { width: 62px; height: 62px; border-radius: 50%; background: var(--record); }
 .shutter:disabled { opacity: 0.5; }
+.photo-mode .shutter span { background: var(--on-stage); }
 .live .shutter span { width: 32px; height: 32px; border-radius: 8px; }
 
 .blocked { background: var(--paper); }
