@@ -33,8 +33,8 @@ const LISTED = "posted_at IS NOT NULL AND hidden = 0";
 const COLUMNS = "id, name, message, emblem, duration, posted_at";
 
 /** `code` is what the page uses to pick the wording that a guest sees. */
-function fail(status: number, code: string): Response {
-  return Response.json({ error: code }, { status, headers: { "Cache-Control": "no-store" } });
+function fail(status: number, code: string, detail?: string): Response {
+  return Response.json({ error: code, detail }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
 function ok(body: unknown): Response {
@@ -136,13 +136,15 @@ async function saveVideo(env: Env, id: string, request: Request): Promise<Respon
   if (!extension) return fail(415, "video_type");
   const size = Number(request.headers.get("Content-Length") ?? 0);
   if (!request.body || !(size > 0)) return fail(411, "invalid");
+  const sha1 = request.headers.get("X-Video-Sha1") ?? "";
+  if (!/^[0-9a-f]{40}$/.test(sha1)) return fail(400, "invalid");
   if (size > MAX_VIDEO_BYTES) return fail(413, "video_too_big");
 
   const used = await env.DB.prepare("SELECT COALESCE(SUM(video_bytes), 0) AS bytes FROM wishes").first<{ bytes: number }>();
   if ((used?.bytes ?? 0) + size > MAX_TOTAL_BYTES) return fail(507, "storage_full");
 
   const file = `wishes/${id}.${extension}`;
-  await upload(env, file, type, size, request.body);
+  await upload(env, { file, type, size, sha1, body: request.body });
   await env.DB.prepare(
     "UPDATE wishes SET video_file = ?, video_type = ?, video_bytes = ?, posted_at = ? WHERE id = ? AND posted_at IS NULL",
   )
@@ -215,7 +217,9 @@ export default {
       return await route(request, env);
     } catch (error) {
       console.error(error instanceof Error ? error.message : "Unknown error");
-      return fail(error instanceof B2Error ? 502 : 500, "server");
+      return error instanceof B2Error
+        ? fail(502, "video_storage", `${error.step} ${error.status}`)
+        : fail(500, "server");
     }
   },
 } satisfies ExportedHandler<Env>;

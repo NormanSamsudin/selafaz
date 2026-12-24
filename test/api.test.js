@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { startSite } from "./server.js";
 
@@ -13,7 +13,7 @@ const words = { message: "Be happy", name: "Mei", emblem: "daisy", duration: 12,
 const call = (path, init) => fetch(`${site.url}/api/wishes${path}`, init);
 const putWords = (id, changes = {}) => call(`/${id}`, { method: "PUT", body: JSON.stringify({ ...words, ...changes }) });
 const putVideo = (id, body = randomBytes(5000), type = "video/mp4") =>
-  call(`/${id}/video`, { method: "PUT", body, headers: { "Content-Type": type } });
+  call(`/${id}/video`, { method: "PUT", body, headers: { "Content-Type": type, "X-Video-Sha1": createHash("sha1").update(body).digest("hex") } });
 const wallIds = async () => (await (await call("")).json()).wishes.map((wish) => wish.id);
 
 test("a wish shows on the wall only once its video is stored", async () => {
@@ -65,7 +65,9 @@ test("sending again after a failure makes one wish, and a posted wish can't be c
   const id = randomUUID();
   await putWords(id);
   site.b2.uploadsFail = true;
-  assert.equal((await putVideo(id)).status, 502);
+  const failed = await putVideo(id);
+  assert.equal(failed.status, 502);
+  assert.deepEqual(await failed.json(), { error: "video_storage", detail: "upload 503" });
   site.b2.uploadsFail = false;
   assert.ok(!(await wallIds()).includes(id));
 

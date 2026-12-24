@@ -1,5 +1,6 @@
 // Runs the real Worker locally, with a small stand-in for Backblaze B2 so that no keys are needed.
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
@@ -31,10 +32,12 @@ export async function startB2() {
       if (state.uploadsFail) return json(503, {});
       if (authorization !== "upload-token") return json(401, {});
       const body = Buffer.concat(chunks);
+      if (createHash("sha1").update(body).digest("hex") !== req.headers["x-bz-content-sha1"]) return json(400, {});
       if (Number(req.headers["content-length"]) !== body.length) return json(400, {});
       files.set(req.headers["x-bz-file-name"], { body, type: req.headers["content-type"] });
       return json(200, {});
     }
+    if (chunks.length && req.headers["content-type"] !== "application/json") return json(400, { code: "bad_request" });
     if (authorization !== state.token) return json(401, { code: "expired_auth_token" });
     if (req.url === "/b2api/v4/b2_get_upload_url") {
       return json(200, { uploadUrl: `${base}/upload`, authorizationToken: "upload-token" });
@@ -69,7 +72,7 @@ export async function startSite(port = 8799) {
   const code = await new Promise((resolve) => migrate.on("exit", resolve));
   if (code !== 0) throw new Error("The database couldn't be set up");
 
-  const vars = { B2_KEY_ID: "test-id", B2_APPLICATION_KEY: "test-key", B2_BUCKET: "wishes", B2_API_URL: b2.url };
+  const vars = { B2_KEY_ID: " test-id ", B2_APPLICATION_KEY: "test-key", B2_BUCKET: "wishes", B2_API_URL: b2.url };
   const flags = Object.entries(vars).flatMap(([name, value]) => ["--var", `${name}:${value}`]);
   const site = run(["dev", "--port", String(port), "--inspector-port", "0", "--persist-to", data, ...flags]);
   let log = "";

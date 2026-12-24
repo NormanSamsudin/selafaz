@@ -431,6 +431,7 @@ function showWrite(problem = "") {
 
 let sending = false;
 let sentWish = null;
+let lastProblem = ""; // Shown small on the saved screen, so a photo of it is enough to find the cause.
 
 /** Sends the queued wish, then moves the guest to the screen that fits the result. */
 async function send(onProgress) {
@@ -447,6 +448,7 @@ async function send(onProgress) {
     if (onSendScreen()) replace("/thanks");
   } catch (error) {
     const problem = error instanceof ApiError && sendProblems[error.code];
+    lastProblem = error.code === "network" ? "" : `Error: ${error.code ?? "unknown"} ${error.detail ?? ""}`.trim();
     if (problem) {
       await setQueued(false);
       if (onSendScreen()) {
@@ -468,14 +470,17 @@ function showSaved() {
     html`${raw(art.offline())}<section class="foot"><h1>Your wish is saved on this phone</h1>
       <p>${offline ? "There’s no signal right now. Keep this page open and it will send when you’re back online." : "It hasn’t been sent yet. Keep this page open and it will keep trying."}</p>
       <button class="button" type="button">Send now</button>
-      <a class="button light" href="#/write">Edit my wish</a></section>`,
+      <a class="button light" href="#/write">Edit my wish</a>
+      <p class="fine">${lastProblem}</p></section>`,
   );
   const button = $("button");
   const attempt = async () => {
     if (sending) return;
     button.textContent = "Sending…";
     await send((part) => (button.textContent = `Sending ${Math.floor(part * 100)}%`));
-    if (button.isConnected) button.textContent = "Send now";
+    if (!button.isConnected) return;
+    button.textContent = "Send now";
+    $(".fine").textContent = lastProblem;
   };
   button.addEventListener("click", attempt);
   $("a").addEventListener("click", () => setQueued(false));

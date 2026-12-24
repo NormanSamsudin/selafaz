@@ -1,7 +1,7 @@
 // Goes through the site as a guest would, in Chrome with a pretend camera.
 // Set CHROME to the browser's path if it isn't in the usual place, and SHOTS to a folder to keep screenshots.
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright-core";
 import { startSite } from "./server.js";
@@ -111,6 +111,20 @@ test("without a signal, the wish waits on the phone and then sends itself", asyn
   assert.deepEqual(page.problems, []);
 });
 
+test("a storage problem is named on the screen, and the wish sends once it is fixed", async () => {
+  const page = await openPhone();
+  await recordVideo(page);
+  await page.getByRole("link", { name: "Use this video" }).click();
+  await page.getByLabel("Dear").fill("Try again");
+  await page.getByLabel("Your name").fill("Siti");
+  site.b2.uploadsFail = true;
+  await page.locator("[type=submit]").click();
+  await page.getByText("Error: video_storage upload 503").waitFor();
+  site.b2.uploadsFail = false;
+  await page.getByRole("button", { name: "Send now" }).click();
+  await page.getByRole("heading", { name: "Thank you, Siti" }).waitFor();
+});
+
 test("a guest with the camera off can choose a video", async () => {
   const page = await openPhone({ camera: false });
   await page.getByRole("link", { name: "Add your wish" }).click();
@@ -134,7 +148,7 @@ test("screens fit small phones", async () => {
       method: "PUT",
       body: JSON.stringify({ ...body, poster: `data:image/jpeg;base64,${poster.toString("base64")}` }),
     });
-    await fetch(`${site.url}/api/wishes/${id}/video`, { method: "PUT", body: "x", headers: { "Content-Type": "video/mp4" } });
+    await fetch(`${site.url}/api/wishes/${id}/video`, { method: "PUT", body: "x", headers: { "Content-Type": "video/mp4", "X-Video-Sha1": createHash("sha1").update("x").digest("hex") } });
   }
   for (const [width, height] of [[390, 844], [320, 568]]) {
     const page = await openPhone({ width, height });
