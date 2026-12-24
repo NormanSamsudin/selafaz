@@ -51,8 +51,10 @@ async function getSession(env: B2Env): Promise<Session> {
   if (cached && cached.expires > Date.now()) return cached;
 
   // Values pasted into the dashboard often bring a space or a line break with them.
-  const [keyId = "", key = "", name = ""] = [env.B2_KEY_ID, env.B2_APPLICATION_KEY, env.B2_BUCKET].map((v) => v?.trim());
-  if (!keyId || !key || !name) throw new B2Error("setup", 0, "a B2 secret is missing");
+  const secrets = ["B2_KEY_ID", "B2_APPLICATION_KEY", "B2_BUCKET"] as const;
+  const missing = secrets.filter((secret) => !env[secret]?.trim());
+  if (missing.length) throw new B2Error(`setup, missing ${missing.join(" and ")}`, 0);
+  const [keyId, key, name] = secrets.map((secret) => env[secret].trim()) as [string, string, string];
 
   const res = await fetch(`${env.B2_API_URL ?? "https://api.backblazeb2.com"}/b2api/v4/b2_authorize_account`, {
     headers: { Authorization: `Basic ${btoa(`${keyId}:${key}`)}` },
