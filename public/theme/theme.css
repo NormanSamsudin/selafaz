@@ -9,18 +9,19 @@
   --font-body: "Hanken Grotesk", system-ui, sans-serif;
 
   --ink: #33183a;
-  --ink-soft: #675470;
+  --ink-soft: #5f4c68;
   --paper: #ffffff;
   --ground: #ded9e8;
-  --ground-soft: #f1eef6;
-  --ground-offline: #a79cc0;
+  --ground-soft: #f2eff7;
+  --ground-offline: #bdb3d9;
   --stage: #33183a;
   --on-stage: #ffffff;
   --action: #33183a;
   --on-action: #ffffff;
-  --off: #e3dfe8;
-  --on-off: #5a4a61;
+  --off: #e0dbe8;
+  --on-off: #54405d;
   --record: #d4475c;
+  --record-dot: #e8687a;
   --alert: #9b1c3c;
   --focus: #5f5686;
 

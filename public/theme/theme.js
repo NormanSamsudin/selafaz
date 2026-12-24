@@ -113,7 +113,7 @@ export const art = {
       "xMidYMid meet",
       flowers.filter(isLeaf).map(draw).join("") +
         `<g stroke="#4b5c48" stroke-width="7" fill="none" stroke-linecap="round"><path d="M100 250Q170 380 215 545"/><path d="M290 250Q225 380 172 545"/><path d="M195 240V550"/><path d="M150 260Q190 400 232 535"/><path d="M245 260Q200 400 156 535"/></g>
-        <path d="M66 312L195 372L324 312L228 482H162Z" fill="#FFFFFF"/><path d="M195 372L324 312L228 482H195Z" fill="#d9d2e4"/><path d="M158 452H232L236 480H154Z" fill="#6d3a78"/><path d="M195 466C165 440 140 452 146 470S178 484 195 466C225 440 250 452 244 470S212 484 195 466Z" fill="#542a5f"/><path d="M192 468L166 522L184 516L198 470L212 520L228 512L200 466Z" fill="#6d3a78"/>` +
+        <path d="M66 312L195 372L324 312L228 482H162Z" fill="#FFFFFF"/><path d="M195 372L324 312L228 482H195Z" fill="#c3b9db"/><path d="M158 452H232L236 480H154Z" fill="#5b2350"/><path d="M195 466C165 440 140 452 146 470S178 484 195 466C225 440 250 452 244 470S212 484 195 466Z" fill="#471a3f"/><path d="M192 468L166 522L184 516L198 470L212 520L228 512L200 466Z" fill="#5b2350"/>` +
         flowers.filter((piece) => !isLeaf(piece)).map(draw).join("") +
         `<image class="bloom" href="${emblemOf(emblem).src}" x="${x}" y="${y}" width="${w}" height="${h}"/>`,
     );

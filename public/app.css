@@ -83,7 +83,7 @@ legend, label { font-weight: 600; padding: 0; }
 .stage .art { position: absolute; left: 0; bottom: 0; height: auto; aspect-ratio: 390 / 180; }
 .stage .round { position: absolute; left: 16px; top: 16px; }
 .timer { position: absolute; top: 24px; left: 50%; translate: -50%; display: flex; align-items: center; gap: 10px; padding: 8px 18px; border-radius: 24px; background: var(--stage); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.timer span { width: 12px; height: 12px; border-radius: 50%; background: var(--record); }
+.timer span { width: 12px; height: 12px; border-radius: 50%; background: var(--record-dot); }
 .panel { position: relative; min-height: 264px; padding: 22px 24px max(28px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: space-between; gap: 16px; text-align: center; background: var(--stage); }
 .panel h1 { font-size: 28px; margin-bottom: 6px; }
 .idea { font: 500 24px/1.2 var(--font-display); text-wrap: balance; }
