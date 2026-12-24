@@ -1,5 +1,5 @@
 import { ApiError, getWish, listWishes, mediaUrl, posterUrl, sendWish } from "./api.js";
-import { canUse, closeCamera, openCamera, readPhotoFile, readVideoFile, record, takePhoto } from "./camera.js";
+import { canUse, chooseFormat, closeCamera, openCamera, readPhotoFile, readVideoFile, record, takePhoto } from "./camera.js";
 import { coupleNames, firstLines, ideas, MAX_LETTERS, MAX_NAME, MAX_SECONDS } from "./config.js";
 import { clearDraft, draft, loadDraft, saveMedia, saveWords, setQueued } from "./draft.js";
 import { html, icons, raw } from "./html.js";
@@ -384,6 +384,8 @@ function showCamera(mode) {
     if (left) return closeCamera(stream);
     preview.srcObject = stream;
     preview.classList.toggle("mirror", facing === "user");
+    if (mode === "record") await chooseFormat(stream);
+    if (left) return;
     shutter.disabled = flip.disabled = false;
   }
 

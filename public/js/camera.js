@@ -1,12 +1,12 @@
 import { MAX_SECONDS, MAX_VIDEO_BYTES } from "./config.js";
 
-// MP4 first, because every phone can play it. WebM is for browsers that can't record MP4.
-const FORMATS = [
-  "video/mp4;codecs=avc1.42E01F,mp4a.40.2",
-  "video/mp4",
-  "video/webm;codecs=vp8,opus",
-  "video/webm",
-];
+// MP4 comes first, because every phone can play it.
+// WebM is for browsers that can't record MP4, or that record it badly.
+const MP4 = ["video/mp4;codecs=avc1.42E01F,mp4a.40.2", "video/mp4"];
+const WEBM = ["video/webm;codecs=vp8,opus", "video/webm"];
+const VIDEO_BITS = 2_500_000;
+const TRIAL_MS = 1200;
+const TRIAL_MIN_BYTES = 20_000; // A working recorder makes several times this in the trial.
 const POSTER_WIDTH = 480;
 const POSTER_HEIGHT = 960;
 const PHOTO_SIDE = 1600;
@@ -61,12 +61,46 @@ export function takePhoto(preview) {
   return toPhoto(preview, { left: (videoWidth - width) / 2, top: (videoHeight - height) / 2, width, height });
 }
 
+const firstSupported = (formats) => formats.find((format) => MediaRecorder.isTypeSupported(format));
+
+/** Some devices make MP4 with almost no picture in it, so this records a moment and checks its size. */
+async function recordsWell(stream, mimeType) {
+  try {
+    const recorder = new MediaRecorder(new MediaStream(stream.getVideoTracks()), {
+      mimeType,
+      videoBitsPerSecond: VIDEO_BITS,
+    });
+    let bytes = 0;
+    await new Promise((resolve, reject) => {
+      recorder.ondataavailable = (e) => (bytes += e.data.size);
+      recorder.onstop = resolve;
+      recorder.onerror = reject;
+      recorder.start();
+      setTimeout(() => recorder.state !== "inactive" && recorder.stop(), TRIAL_MS);
+    });
+    return bytes >= TRIAL_MIN_BYTES;
+  } catch {
+    return false;
+  }
+}
+
+let format; // Worked out once for each visit.
+
+/** Picks the format that `record` will use. Call it with the open camera, before recording. */
+export async function chooseFormat(stream) {
+  if (format) return;
+  const mp4 = firstSupported(MP4);
+  const webm = firstSupported(WEBM);
+  const chosen = mp4 && webm && !(await recordsWell(stream, mp4)) ? webm : (mp4 ?? webm);
+  // A camera that was closed during the trial says nothing about the format.
+  if (stream.active) format = chosen;
+}
+
 /** Records until stop() is called or the time is up. `preview` is the element showing the stream. */
 export function record(stream, preview, onTick) {
-  const mimeType = FORMATS.find((format) => MediaRecorder.isTypeSupported(format));
   const recorder = new MediaRecorder(stream, {
-    ...(mimeType && { mimeType }),
-    videoBitsPerSecond: 2_500_000,
+    ...(format && { mimeType: format }),
+    videoBitsPerSecond: VIDEO_BITS,
     audioBitsPerSecond: 96_000,
   });
   const chunks = [];
@@ -86,7 +120,7 @@ export function record(stream, preview, onTick) {
     recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     recorder.onerror = () => reject(new Error("recording"));
     recorder.onstop = () => {
-      const type = (recorder.mimeType || mimeType || "video/mp4").split(";")[0];
+      const type = (recorder.mimeType || format || "video/mp4").split(";")[0];
       const video = { blob: new Blob(chunks, { type }), duration: elapsed(), poster: poster ?? takePoster(preview) };
       if (video.blob.size && video.poster) resolve(video);
       else reject(new Error("recording"));

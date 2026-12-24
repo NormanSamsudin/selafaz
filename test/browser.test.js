@@ -109,6 +109,33 @@ test("a guest records, writes and sends, and everyone sees the wish", async () =
   assert.deepEqual([...page.problems, ...other.problems], []);
 });
 
+test("a device that records poor MP4 uses WebM instead", async () => {
+  const page = await openPhone();
+  await page.addInitScript(() => {
+    const Real = MediaRecorder;
+    window.MediaRecorder = class extends Real {
+      constructor(stream, options) {
+        // Stands in for a broken encoder: next to no picture.
+        super(stream, options?.mimeType?.startsWith("video/mp4") ? { ...options, videoBitsPerSecond: 1000 } : options);
+        if (options?.mimeType?.startsWith("video/mp4")) {
+          Object.defineProperty(this, "ondataavailable", { set: (f) => this.addEventListener("dataavailable", () => f({ data: new Blob(["x"]) })) });
+        }
+      }
+    };
+  });
+  await page.reload();
+  await recordVideo(page);
+  const type = () => page.evaluate(async () => (await import("/js/draft.js")).draft.media.blob.type);
+  assert.equal(await type(), "video/webm");
+  await page.getByRole("link", { name: "Record again" }).click();
+  await page.locator(".shutter:enabled").waitFor();
+  assert.deepEqual(page.problems, []);
+
+  const healthy = await openPhone();
+  await recordVideo(healthy);
+  assert.equal(await healthy.evaluate(async () => (await import("/js/draft.js")).draft.media.blob.type), "video/mp4");
+});
+
 test("without a signal, the wish waits on the phone and then sends itself", async () => {
   const page = await openPhone();
   await recordVideo(page);
