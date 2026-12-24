@@ -1,12 +1,12 @@
 // Opens the site without a signal: pages, pictures and the last wall seen come from the cache.
 // The network always wins when there is one. Videos are never cached here.
-const CACHE = "selafaz-3";
+const CACHE = "selafaz-4";
 
 // Saved on the first visit, so a guest who loses signal can still reopen the page to an unsent wish.
 const SHELL = [
   "/",
   "/app.css",
-  ...["api", "app", "camera", "config", "draft", "html"].map((name) => `/js/${name}.js`),
+  ...["api", "app", "camera", "config", "draft", "html", "scatter"].map((name) => `/js/${name}.js`),
   "/theme/theme.css",
   "/theme/theme.js",
   ...["cosmos", "daisy", "fern", "hibiscus", "leaf", "marigold", "peony", "sprig"].map((name) => `/theme/flowers/${name}.svg`),

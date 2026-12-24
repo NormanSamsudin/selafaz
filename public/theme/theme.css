@@ -23,8 +23,12 @@
   --record: #d4475c;
   --record-dot: #e8687a;
   --alert: #9b1c3c;
+  --scrim: rgb(38 16 46 / 0.74);
+  --shadow-card: 0 8px 18px rgb(51 24 58 / 0.18);
+  --shadow-sheet: 0 24px 48px rgb(30 12 38 / 0.35);
   --focus: #5f5686;
 
-  --radius-card: 22px;
+  --radius-card: 12px;
+  --radius-sheet: 20px;
   --radius-media: 14px;
 }

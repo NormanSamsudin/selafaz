@@ -89,7 +89,15 @@ test("a guest records, writes and sends, and everyone sees the wish", async () =
   await other.locator(".card").click();
   await other.getByRole("heading", { name: "Aina" }).waitFor();
   await other.getByRole("button", { name: /Play the video from Aina/ }).click();
-  await other.waitForFunction(() => document.querySelector("video").currentTime > 0.3);
+  await other.waitForFunction(() => document.querySelector(".sheet video").currentTime > 0.3);
+  await other.goBack();
+  await other.locator("dialog").waitFor({ state: "detached" });
+  await other.goForward();
+  await other.reload();
+  await other.getByRole("heading", { name: "Aina" }).waitFor();
+  await other.getByRole("button", { name: "Close" }).click();
+  await other.locator("dialog").waitFor({ state: "detached" });
+  assert.equal(await other.locator(".card").count(), 1);
   assert.deepEqual([...page.problems, ...other.problems], []);
 });
 
@@ -138,27 +146,51 @@ test("a guest with the camera off can choose a video", async () => {
   assert.deepEqual(page.problems, []);
 });
 
-test("screens fit small phones", async () => {
+test("the wall loads in groups, shuffles everyone, and fits small phones", async () => {
   const { wishes } = await (await fetch(`${site.url}/api/wishes`)).json();
   const poster = Buffer.from(await (await fetch(`${site.url}/api/wishes/${wishes[0].id}/poster`)).arrayBuffer());
-  for (const name of ["Nadia", "Uncle Raj bin Someone With A Rather Long Name Indeed"]) {
+  const emblems = ["peony", "marigold", "cosmos", "daisy", "hibiscus"];
+  for (let i = 0; i < 60; i++) {
     const id = randomUUID();
-    const body = { name, message: "Listen first, laugh often, and never go to bed hungry. ".repeat(6), emblem: "peony", duration: 51 };
-    await fetch(`${site.url}/api/wishes/${id}`, {
-      method: "PUT",
-      body: JSON.stringify({ ...body, poster: `data:image/jpeg;base64,${poster.toString("base64")}` }),
-    });
-    await fetch(`${site.url}/api/wishes/${id}/video`, { method: "PUT", body: "x", headers: { "Content-Type": "video/mp4", "X-Video-Sha1": createHash("sha1").update("x").digest("hex") } });
+    const body = {
+      name: i === 58 ? "Uncle Raj bin Someone With A Rather Long Name Indeed" : `Guest ${i}`,
+      message: "Listen first, laugh often, and never go to bed hungry. ".repeat(i % 2 ? 1 : 8),
+      emblem: emblems[i % 5],
+      duration: 51,
+      poster: `data:image/jpeg;base64,${poster.toString("base64")}`,
+    };
+    await fetch(`${site.url}/api/wishes/${id}`, { method: "PUT", body: JSON.stringify(body) });
+    const headers = { "Content-Type": "video/mp4", "X-Video-Sha1": createHash("sha1").update("x").digest("hex") };
+    await fetch(`${site.url}/api/wishes/${id}/video`, { method: "PUT", body: "x", headers });
   }
   for (const [width, height] of [[390, 844], [320, 568]]) {
     const page = await openPhone({ width, height });
     await page.locator(".card").first().waitFor();
+    if (width === 390) await shot(page, "9-dealing");
+    await page.waitForTimeout(2000);
     await shot(page, `9-wall-${width}`);
-    await page.locator(".card").first().click();
-    await page.locator(".pill").waitFor();
+    await page.getByRole("link", { name: "Open the wish from Uncle Raj" }).click();
+    await page.waitForTimeout(150);
+    if (width === 390) await shot(page, "9-opening");
+    await page.waitForTimeout(600);
     await shot(page, `9-wish-${width}`);
-    await page.getByRole("link", { name: "Next wish" }).click();
-    await page.getByRole("heading", { name: "Nadia" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator("dialog").waitFor({ state: "detached" });
+
+    const names = () => page.locator(".card .name").allTextContents();
+    const before = await names();
+    await page.getByRole("button", { name: "Shuffle the cards" }).click();
+    await page.waitForFunction((first) => document.querySelector(".card .name").textContent !== first, before[0]);
+    await page.waitForTimeout(1000);
+    await shot(page, `9-shuffled-${width}`);
+    const total = 60 + wishes.length;
+    await page.waitForFunction((count) => {
+      scrollTo(0, document.body.scrollHeight);
+      return document.querySelectorAll(".card").length === count;
+    }, total);
+    const ids = await page.locator(".cards li").evaluateAll((cards) => cards.map((card) => card.dataset.id));
+    assert.equal(new Set(ids).size, total);
+    await shot(page, `9-end-${width}`);
     if (width === 320) {
       await recordVideo(page);
       await shot(page, "9-review-320");
@@ -167,4 +199,17 @@ test("screens fit small phones", async () => {
     }
     assert.deepEqual(page.problems, []);
   }
+});
+
+test("guests who ask for less motion get none", async () => {
+  const page = await openPhone();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await page.locator(".card").first().waitFor();
+  assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+  await page.locator(".card").first().click();
+  await page.locator(".sheet").waitFor();
+  assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.locator("dialog").waitFor({ state: "detached" });
 });

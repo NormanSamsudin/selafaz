@@ -3,6 +3,7 @@ import { canRecord, closeCamera, openCamera, readVideoFile, record } from "./cam
 import { coupleNames, firstLines, ideas, MAX_LETTERS, MAX_NAME, MAX_SECONDS } from "./config.js";
 import { clearDraft, draft, loadDraft, saveVideo, saveWords, setQueued } from "./draft.js";
 import { html, icons, raw } from "./html.js";
+import { deal, dropPetals, gather, lift, makeRoom, putBack } from "./scatter.js";
 import { art, emblemHeading, emblemOf, emblems, logo } from "/theme/theme.js";
 
 const app = document.querySelector("#app");
@@ -68,91 +69,142 @@ function wirePlayer(video, button) {
 
 // ---------- The wall ----------
 
-// Wishes loaded so far, newest first. `next` is where the following page starts, or null at the end.
-const wall = { wishes: [], next: null, loaded: false };
+const BATCH = 24;
 
-const merge = (first, second) => {
-  const seen = new Set(first.map((wish) => wish.id));
-  return [...first, ...second.filter((wish) => !seen.has(wish.id))];
-};
+// Every wish loaded so far, in the order it is shown: newest first until someone shuffles.
+// `shown` is how many are on the page. `next` is where the server continues, or null at the end.
+const wall = { wishes: [], shown: BATCH, next: null, loaded: false };
+let hasDealt = false;
 
+const isKnown = (wish) => wall.wishes.some((known) => known.id === wish.id);
+
+async function loadMore() {
+  const page = await listWishes(wall.next);
+  wall.wishes.push(...page.wishes.filter((wish) => !isKnown(wish)));
+  wall.next = page.next;
+}
+
+/** Puts new wishes on top and removes hidden ones, without disturbing the order of the rest. */
 async function refreshWall() {
   const page = await listWishes();
-  const ids = new Set(page.wishes.map((wish) => wish.id));
-  if (page.next && wall.wishes.some((wish) => ids.has(wish.id))) {
-    // Keep the older pages that this guest has already scrolled to, and where they had got to.
-    const oldest = page.wishes.at(-1).postedAt;
-    wall.wishes = merge(page.wishes, wall.wishes.filter((wish) => wish.postedAt <= oldest));
+  const isOverlapping = page.wishes.some(isKnown);
+  if (page.next && !isOverlapping) {
+    Object.assign(wall, { wishes: page.wishes, next: page.next, shown: BATCH });
   } else {
-    Object.assign(wall, page);
+    const current = new Set(page.wishes.map((wish) => wish.id));
+    const oldest = page.next ? page.wishes.at(-1).postedAt : 0;
+    const kept = wall.wishes.filter((wish) => current.has(wish.id) || wish.postedAt < oldest);
+    wall.wishes = [...page.wishes.filter((wish) => !isKnown(wish)), ...kept];
   }
   wall.loaded = true;
 }
 
 const card = (wish) => html`
-  <li><a class="card" href="#/wish/${wish.id}">
+  <li data-id="${wish.id}" class="${wall.shown > BATCH ? "late" : ""}"><a class="card" href="#/wish/${wish.id}" aria-label="Open the wish from ${wish.name}">
     <span class="thumb"><img src="${posterUrl(wish.id)}" alt="" loading="lazy">
-      <span class="length">${icons.play}<span class="hidden">Video, </span>${clock(wish.duration)}</span></span>
-    <span class="words"><span class="excerpt">${wish.message}</span>
-      <span class="from"><img src="${emblemOf(wish.emblem).src}" alt=""><span>${wish.name}</span></span></span>
+      <span class="length">${icons.play}${clock(wish.duration)}</span></span>
+    <img class="emblem" src="${emblemOf(wish.emblem).src}" alt="">
+    <span class="name">${wish.name}</span><span class="excerpt">${wish.message}</span>
   </a></li>`;
 
-async function showWall() {
-  const draw = () => {
-    if (!wall.wishes.length) {
-      show(
-        "empty",
-        html`${raw(art.empty())}
-          <section class="foot"><h1>Be the first to wish ${names}</h1>
-            <p>Record a short video, then write a few words to go with it. Your wish will show here for every guest.</p>
-            ${addButton}${brand}</section>`,
-      );
-      return;
-    }
-    show(
-      "wall",
-      html`${raw(art.wall())}<h1>Wishes for ${names}</h1>
-        <ul class="cards">${wall.wishes.map(card)}</ul><div class="more"></div>
-        <div class="dock">${addButton}</div>`,
-    );
-    const more = $(".more");
-    let loading = false;
-    const observer = new IntersectionObserver(async ([entry]) => {
-      if (!entry.isIntersecting || !wall.next || loading) return;
-      loading = true;
-      try {
-        const page = await listWishes(wall.next);
-        const known = wall.wishes.length;
-        wall.wishes = merge(wall.wishes, page.wishes);
-        wall.next = page.next;
-        $(".cards")?.insertAdjacentHTML("beforeend", html`${wall.wishes.slice(known).map(card)}`);
-        // Observing again asks at once whether there is still room to fill.
-        observer.unobserve(more);
-        observer.observe(more);
-      } catch {
-        // The next scroll tries again.
-      }
-      loading = false;
-    }, { rootMargin: "600px" });
-    observer.observe(more);
-    leave = () => observer.disconnect();
-  };
+const isWall = () => app.classList.contains("wall");
+const cardOf = (id) => $(`.cards [data-id="${CSS.escape(id)}"]`);
 
-  if (wall.loaded) draw();
-  else show("loading", html`<p role="status">Opening the wishes…</p>`);
+function drawWall() {
+  if (!wall.wishes.length) {
+    show(
+      "empty",
+      html`${raw(art.empty())}
+        <section class="foot"><h1>Be the first to wish ${names}</h1>
+          <p>Record a short video, then write a few words to go with it. Your wish will show here for every guest.</p>
+          ${addButton}${brand}</section>`,
+    );
+    return;
+  }
+  show(
+    "wall",
+    html`${raw(art.wall())}<h1>Wishes for<br>${names}</h1>
+      <ul class="cards">${wall.wishes.slice(0, wall.shown).map(card)}</ul><div class="more"></div>
+      <div class="petals" aria-hidden="true">${hasDealt ? "" : raw(art.petals())}</div>
+      <div class="dock"><button class="round light shuffle" type="button" aria-label="Shuffle the cards">${icons.shuffle}</button>${addButton}</div>`,
+  );
+  const list = $(".cards");
+  const more = $(".more");
+  let busy = false;
+
+  const observer = new IntersectionObserver(async ([entry]) => {
+    if (!entry.isIntersecting || busy || (wall.shown >= wall.wishes.length && !wall.next)) return;
+    busy = true;
+    try {
+      if (wall.shown >= wall.wishes.length) await loadMore();
+      const from = wall.shown;
+      wall.shown += BATCH;
+      list.insertAdjacentHTML("beforeend", html`${wall.wishes.slice(from, wall.shown).map(card)}`);
+      // Observing again asks at once whether there is still room to fill.
+      observer.unobserve(more);
+      observer.observe(more);
+    } catch {
+      // The next scroll tries again.
+    }
+    busy = false;
+  }, { rootMargin: "600px" });
+  observer.observe(more);
+
+  $(".shuffle").addEventListener("click", async () => {
+    if (busy) return;
+    busy = true;
+    const gathered = gather(list);
+    try {
+      // Everyone gets a turn at the top, not only the latest guests.
+      while (wall.next) await loadMore();
+    } catch {
+      // Without a signal, shuffle the wishes that are here.
+    }
+    await gathered;
+    if (list.isConnected) {
+      shuffle(wall.wishes);
+      wall.shown = BATCH;
+      list.innerHTML = html`${wall.wishes.slice(0, BATCH).map(card)}`;
+      window.scrollTo(0, 0);
+      deal(list);
+    }
+    busy = false;
+  });
+
+  leave = () => observer.disconnect();
+  if (!hasDealt) {
+    hasDealt = true;
+    deal(list);
+    dropPetals($(".petals"));
+  }
+}
+
+function shuffle(items) {
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [items[i], items[j]] = [items[j], items[i]];
+  }
+}
+
+async function showWall() {
+  // Closing a wish leaves the wall as it was.
+  if (isWall() && opened) return closeWish();
+
+  const first = !wall.loaded;
+  if (first) show("loading", html`<p role="status">Opening the wishes…</p>`);
+  else drawWall();
 
   const here = location.hash;
-  const before = wall.wishes.map((wish) => wish.id).join();
+  const ids = () => wall.wishes.map((wish) => wish.id).join();
+  const before = ids();
   try {
-    const first = !wall.loaded;
     await refreshWall();
-    if (location.hash === here && (first || before !== wall.wishes.map((wish) => wish.id).join())) {
-      const scroll = window.scrollY;
-      draw();
-      window.scrollTo(0, scroll);
-    }
+    if (location.hash !== here || (!first && before === ids())) return;
+    const scroll = window.scrollY;
+    drawWall();
+    window.scrollTo(0, scroll);
   } catch {
-    if (location.hash !== here || wall.loaded) return;
+    if (location.hash !== here || !first) return;
     show(
       "loading",
       html`<h1>The wishes didn’t load</h1><p>Check your signal, then try again.</p>
@@ -162,56 +214,92 @@ async function showWall() {
   }
 }
 
-// ---------- One wish ----------
+// ---------- One wish, opened over the wall ----------
+
+let opened = null; // { id, sheet, dialog } while a wish is open.
+let cameFromWall = false;
 
 async function showWish(id) {
-  let wish = wall.wishes.find((w) => w.id === id);
-  if (!wish) {
+  cameFromWall = isWall();
+  let wish = wall.wishes.find((known) => known.id === id);
+  if (!isWall()) {
+    // The guest came by a link or reloaded, so lay out the wall first.
     show("loading", html`<p role="status">Opening the wish…</p>`);
     const here = location.hash;
-    // The arrows need the other wishes, so load the wall too.
-    const [found] = await Promise.allSettled([getWish(id), wall.loaded ? null : refreshWall()]);
+    const [found] = await Promise.allSettled([wish ?? getWish(id), wall.loaded ? null : refreshWall()]);
     if (location.hash !== here) return;
-    if (found.status === "rejected") {
-      const gone = found.reason.code === "not_found";
+    if (found.status === "rejected" || !wall.wishes.length) {
+      const isGone = found.reason?.code === "not_found";
       show(
         "loading",
-        html`<h1>${gone ? "This wish isn’t here" : "The wish didn’t load"}</h1>
-          <p>${gone ? "It may have been taken down." : "Check your signal, then try again."}</p>
+        html`<h1>${isGone ? "This wish isn’t here" : "The wish didn’t load"}</h1>
+          <p>${isGone ? "It may have been taken down." : "Check your signal, then try again."}</p>
           <a class="button" href="#/">See all wishes</a>`,
       );
       return;
     }
     wish = found.value;
+    hasDealt = true;
+    drawWall();
   }
+  if (wish) openWish(wish);
+  else replace("/");
+}
 
-  const count = wall.wishes.length;
-  const index = wall.wishes.findIndex((w) => w.id === id);
-  const beside = (step) => wall.wishes[(index + step + count) % count]?.id;
-  const arrow = (step, label, icon) =>
-    index >= 0 && count > 1
-      ? html`<a class="round soft" href="#/wish/${beside(step)}" aria-label="${label}">${icon}</a>`
-      : html`<span></span>`;
-
-  show(
-    "wish",
-    html`<div class="player">
-        <video src="${videoUrl(id)}" poster="${posterUrl(id)}" preload="none" playsinline aria-label="Video from ${wish.name}"></video>
-        <a class="round" href="#/" aria-label="Back to all wishes">${icons.back}</a>
-        <button class="pill" type="button" aria-label="Play the video from ${wish.name}, ${clock(wish.duration)}">${icons.play}Play ${clock(wish.duration)}</button>
-        <img class="emblem" src="${emblemOf(wish.emblem).src}" alt=""></div>
-      <section class="message"><h1>${wish.name}</h1><p>${wish.message}</p><p class="error" role="alert"></p></section>
-      <nav class="dock">${arrow(-1, "Previous wish", icons.back)}<a class="button" href="#/record">Add your wish</a>${arrow(1, "Next wish", icons.next)}</nav>`,
+function openWish(wish) {
+  opened?.dialog.remove();
+  const { id } = wish;
+  const time = clock(wish.duration);
+  app.insertAdjacentHTML(
+    "beforeend",
+    html`<dialog class="opened" aria-label="Wish from ${wish.name}">
+      <div class="scrim"></div>
+      <article class="sheet" tabindex="-1" autofocus>
+        <div class="player">
+          <video src="${videoUrl(id)}" poster="${posterUrl(id)}" preload="none" playsinline aria-label="Video from ${wish.name}"></video>
+          <button class="pill" type="button" aria-label="Play the video from ${wish.name}, ${time}">${icons.play}Play ${time}</button>
+          <button class="round close" type="button" aria-label="Close">${icons.close}</button>
+          <img class="emblem" src="${emblemOf(wish.emblem).src}" alt=""></div>
+        <h2>${wish.name}</h2><p class="message">${wish.message}</p><p class="error" role="alert"></p>
+      </article></dialog>`,
   );
-  const video = $("video");
-  wirePlayer(video, $(".pill"));
+  const dialog = $("dialog");
+  const sheet = $(".sheet");
+  const video = $(".sheet video");
+  wirePlayer(video, $(".sheet .pill"));
   video.addEventListener("error", () => {
-    $(".error").textContent = "This video can’t play right now. Check your signal and open the wish again.";
+    $(".sheet .error").textContent = "This video can’t play right now. Check your signal and open the wish again.";
   });
+  // Closing goes through the address, so the phone's Back button does the same thing.
+  const close = () => (cameFromWall ? history.back() : replace("/"));
+  $(".close").addEventListener("click", close);
+  $(".scrim").addEventListener("click", close);
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    close();
+  });
+  dialog.showModal();
+  opened = { id, sheet, dialog };
+  makeRoom($(".cards"), cardOf(id));
+  lift(sheet, $(".scrim"), cardOf(id));
+
+  const leaveWall = leave;
   leave = () => {
-    video.removeAttribute("src");
-    video.load();
+    leaveWall();
+    video.pause();
+    opened = null;
   };
+}
+
+async function closeWish() {
+  const { id, sheet, dialog } = opened;
+  opened = null;
+  sheet.querySelector("video").pause();
+  makeRoom($(".cards"), null);
+  await putBack(sheet, dialog.querySelector(".scrim"), cardOf(id));
+  dialog.close();
+  dialog.remove();
+  cardOf(id)?.querySelector("a").focus({ preventScroll: true });
 }
 
 // ---------- Recording ----------

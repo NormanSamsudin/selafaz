@@ -29,7 +29,10 @@ const line = (paths) =>
 
 export const icons = {
   back: line('<path d="M15 5l-7 7 7 7"/>'),
-  next: line('<path d="M9 5l7 7-7 7"/>'),
+  close: line('<path d="M6 6l12 12M18 6L6 18"/>'),
+  shuffle: line(
+    '<path d="M3 7h3.500c5 0 6 10 11 10H21"/><path d="M18 14l3 3-3 3"/><path d="M3 17h3.500c1.700 0 2.900-1.200 3.900-2.800M13.600 9.800C14.600 8.200 15.800 7 17.500 7H21"/><path d="M18 4l3 3-3 3"/>',
+  ),
   camera: line('<rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 11l5.5-3v8l-5.5-3"/>'),
   flip: line(
     '<path d="M4 10a8 8 0 0 1 14-3.500L20 9"/><path d="M20 4v5h-5"/><path d="M20 14a8 8 0 0 1-14 3.500L4 15"/><path d="M4 20v-5h5"/>',

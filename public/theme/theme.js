@@ -21,17 +21,9 @@ export const emblemOf = (key) => emblems[key] ?? emblems[defaultEmblem];
 // Each piece is [picture, left, top, width, height, rotation], on a screen 390 wide.
 const pieces = {
   wall: [
-    ["leaf", -8, 55, 75, 150, -110],
-    ["leaf", 322, 55, 75, 150, 110],
-    ["sprig", 98, 60, 83, 140, 190],
-    ["sprig", 220, 60, 83, 140, 170],
-    ["peony", -30, -25, 150, 150],
-    ["daisy", 75, -40, 120, 120],
-    ["cosmos", 270, -35, 150, 150, 12],
-    ["marigold", 202, -42, 120, 120],
-    ["hibiscus", 125, -3, 150, 150, -8],
-    ["marigold", 76, 68, 72, 72],
-    ["daisy", 258, 66, 76, 76],
+    ["peony", -56, -30, 128, 128],
+    ["cosmos", 327, -29, 118, 118],
+    ["daisy", 282, -40, 80, 80],
   ],
   empty: [
     ["fern", -28, 215, 136, 230, 205],
@@ -97,8 +89,23 @@ const picture = (viewBox, fit, content) =>
 
 const scene = (name, viewBox, fit) => picture(viewBox, fit, pieces[name].map(draw).join(""));
 
+// The two halves of each petal that falls when the wall opens.
+const petalColours = [
+  ["#5b2350", "#471a3f"],
+  ["#b982a3", "#a46e90"],
+  ["#ffffff", "#dcd8e6"],
+  ["#d1c0d4", "#bda9c2"],
+  ["#8f85b5", "#786e9f"],
+];
+
+const petal = (_, i) => {
+  const [light, dark] = petalColours[i % petalColours.length];
+  return `<svg style="left:${4 + i * 7.6}%" width="22" height="30" viewBox="0 0 22 30"><path d="M11 0C24 10 22 26 11 30C0 26 -2 10 11 0Z" fill="${light}"/><path d="M11 0C24 10 22 26 11 30Z" fill="${dark}"/></svg>`;
+};
+
 export const art = {
-  wall: () => scene("wall", "0 0 390 172", "xMidYMin slice"),
+  petals: () => Array.from({ length: 12 }, petal).join(""),
+  wall: () => scene("wall", "0 0 390 100", "xMidYMin meet"),
   empty: () => scene("empty", "0 0 390 470", "xMidYMin slice"),
   camera: () => scene("camera", "0 420 390 180", "xMidYMax slice"),
   blocked: () => scene("blocked", "0 50 390 340", "xMidYMid meet"),
